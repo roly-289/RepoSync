@@ -36,7 +36,7 @@ public class RepoItem : INotifyPropertyChanged
 
     [JsonIgnore] public IReadOnlyList<PackCandidate> PackCandidates => _candidates;
     [JsonIgnore] public PackPhase Pack => _pack;
-    [JsonIgnore] public bool PackEnabled => _pack == PackPhase.Ready;
+    [JsonIgnore] public bool PackEnabled => _pack is PackPhase.Ready or PackPhase.None; // None: click to include libraries not yet in the feed
     [JsonIgnore] public bool PackBusy => _pack is PackPhase.Scanning or PackPhase.Packing;
     /// <summary>Vertical mode shows symbols instead of words.</summary>
     public static bool Compact { get; set; }
@@ -48,7 +48,7 @@ public class RepoItem : INotifyPropertyChanged
     {
         PackPhase.Scanning => "Scanning projects…",
         PackPhase.Packing => "Packing…",
-        PackPhase.None => "No library projects are ahead of the NuGet feed",
+        PackPhase.None => "Nothing is ahead of the NuGet feed. Click to pack libraries that are not in the feed yet (first package).",
         PackPhase.Ready => string.Join("\n", _candidates.Select(c => $"{c.Id}: {c.ExistingVersion} → {c.Version}{(c.PackagePath != null ? " (built, in bin)" : "")}")),
         _ => _packNote != "" ? _packNote : "Not scanned",
     };

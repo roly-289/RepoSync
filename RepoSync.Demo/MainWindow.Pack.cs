@@ -96,15 +96,24 @@ public partial class MainWindow
 
     async Task PackRepo(RepoItem r)
     {
-        if (_busy || r.Pack != PackPhase.Ready || _feedPath == "") return;
+        if (_busy || r.Pack is not (PackPhase.Ready or PackPhase.None) || _feedPath == "" || _feed == null) return;
         _busy = true;
         UpdateBtn.IsEnabled = CheckBtn.IsEnabled = false; // the table stays enabled (see UpdateRepos)
         var candidates = r.PackCandidates.ToList();
+        var firstPackage = r.Pack == PackPhase.None;
         r.ScanGen++; // ignore any scan that is still running for this repo
-        r.SetPack(PackPhase.Packing, candidates);
+        r.SetPack(firstPackage ? PackPhase.Scanning : PackPhase.Packing, candidates);
         r.Status = "Working…";
         try
         {
+            if (firstPackage) // nothing was ahead of the feed: include libraries that were never packed (initial package)
+            {
+                var dir = Path.Combine(FolderBox.Text.Trim(), r.Name);
+                var feed = _feed; var feedPath = _feedPath;
+                candidates = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNewProjects: true))).Candidates.ToList();
+                if (candidates.Count == 0) { r.Status = "OK — no library projects to pack"; return; }
+                r.SetPack(PackPhase.Packing, candidates);
+            }
             var results = await Task.Run(() => PackageCollector.PackAsync(candidates, _feedPath));
             var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
             var failed = results.Except(ok).ToList();
