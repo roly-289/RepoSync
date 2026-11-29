@@ -49,7 +49,7 @@ public class RepoItem : INotifyPropertyChanged
         PackPhase.Scanning => "Scanning projects…",
         PackPhase.Packing => "Packing…",
         PackPhase.None => "No library projects are ahead of the NuGet feed",
-        PackPhase.Ready => string.Join("\n", _candidates.Select(c => $"{c.Id}: {c.ExistingVersion} → {c.Version}")),
+        PackPhase.Ready => string.Join("\n", _candidates.Select(c => $"{c.Id}: {c.ExistingVersion} → {c.Version}{(c.PackagePath != null ? " (built, in bin)" : "")}")),
         _ => _packNote != "" ? _packNote : "Not scanned",
     };
 

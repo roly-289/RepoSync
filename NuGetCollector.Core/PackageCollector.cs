@@ -16,8 +16,9 @@ public sealed record CollectResult(
     int ScannedCount, int ProjectCount, int MsBuildReadCount,
     TimeSpan ScanElapsed, TimeSpan TotalElapsed);
 
-/// <summary>A library project whose version is ahead of the feed (or not in it yet).</summary>
-public sealed record PackCandidate(string Id, string Version, string ExistingVersion, string ProjectPath);
+/// <summary>A library project whose version is ahead of the feed (or not in it yet), or a package already built in a
+/// project's bin folder (<see cref="PackagePath"/> set) that the feed does not have yet.</summary>
+public sealed record PackCandidate(string Id, string Version, string ExistingVersion, string ProjectPath, string? PackagePath = null);
 
 public sealed record RepoPackScan(IReadOnlyList<PackCandidate> Candidates, IReadOnlyList<string> Warnings);
 

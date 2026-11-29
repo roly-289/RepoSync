@@ -7,7 +7,7 @@ namespace RepoSync;
 
 public partial class MainWindow
 {
-    // ---- Pack: library projects that are ahead of the NuGet feed -------------------------------------------
+    // ---- Pack: packages built in bin folders, and library projects, that are ahead of the NuGet feed -------------------------------------------
 
     IReadOnlyDictionary<string, NuGetVersion>? _feed; // highest version of each package in the feed
     string _feedPath = "";
@@ -106,8 +106,8 @@ public partial class MainWindow
         try
         {
             var results = await Task.Run(() => PackageCollector.PackAsync(candidates, _feedPath));
-            var ok = results.Where(x => x.Status.StartsWith("Packed")).ToList();
-            var failed = results.Where(x => !x.Status.StartsWith("Packed")).ToList();
+            var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
+            var failed = results.Except(ok).ToList();
 
             if (ok.Count > 0 && _feed != null) // keep the feed index current
             {
@@ -116,7 +116,7 @@ public partial class MainWindow
                 _feed = feed;
             }
             r.Status = failed.Count == 0
-                ? $"OK — packed {string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}"))}"
+                ? $"OK — added to feed: {string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}"))}"
                 : $"Pack failed: {failed[0].Id} {failed[0].Version}: {failed[0].Status}";
         }
         catch (Exception ex) { r.Status = "Pack failed: " + ex.Message; }

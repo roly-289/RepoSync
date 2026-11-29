@@ -149,9 +149,22 @@ public static partial class PackageCollector
         var (plans, _, _) = await PlanProjectsAsync(
             scan.Projects, feed, includeNewProjects, librariesOnly, warnings, quiet);
 
-        var candidates = plans
-            .Select(p => new PackCandidate(p.Project.Id, p.Project.Version.ToNormalizedString(),
-                p.Current?.ToNormalizedString() ?? "(none)", p.Project.Path))
+        // Packages already built into the repo's bin folders and newer than the feed: collected as they are.
+        var built = ReadAll(scan.Packages.Where(f => !IsSymbolsPackage(f)), warnings)
+            .GroupBy(p => (Id: p.Id.ToUpperInvariant(), p.Version))
+            .Select(g => g.MaxBy(p => p.Modified)!)
+            .Where(p => feed.TryGetValue(p.Id, out var cur) ? p.Version > cur : includeNewProjects)
+            .ToList();
+        var builtKeys = built.Select(p => (p.Id.ToUpperInvariant(), p.Version)).ToHashSet();
+
+        var candidates = built
+            .Select(p => new PackCandidate(p.Id, p.Version.ToNormalizedString(),
+                feed.TryGetValue(p.Id, out var cur) ? cur.ToNormalizedString() : "(none)", p.Path, p.Path))
+            .Concat(plans
+                .Where(p => !builtKeys.Contains((p.Project.Id.ToUpperInvariant(), p.Project.Version))) // already built: collect it instead
+                .Select(p => new PackCandidate(p.Project.Id, p.Project.Version.ToNormalizedString(),
+                    p.Current?.ToNormalizedString() ?? "(none)", p.Project.Path)))
+            .OrderBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ThenBy(c => NuGetVersion.Parse(c.Version))
             .ToList();
         return new RepoPackScan(candidates, warnings.Distinct().ToList());
     }
@@ -167,8 +180,20 @@ public static partial class PackageCollector
 
         foreach (var c in candidates)
         {
-            progress?.Report($"Packing {c.Id} {c.Version}...");
             string status;
+            if (c.PackagePath != null) // already built: move it into the feed
+            {
+                progress?.Report($"Collecting {c.Id} {c.Version}...");
+                try
+                {
+                    File.Move(c.PackagePath, Path.Combine(target, Path.GetFileName(c.PackagePath)), overwrite: false);
+                    status = "Collected";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { status = $"Failed: {ex.Message}"; }
+                results.Add(new PackageResult(c.Id, c.Version, c.ExistingVersion, status, c.ProjectPath));
+                continue;
+            }
+            progress?.Report($"Packing {c.Id} {c.Version}...");
             try
             {
                 var project = new ProjectInfo(c.Id, NuGetVersion.Parse(c.Version), c.ProjectPath, Confirmed: true);
