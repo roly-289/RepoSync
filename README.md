@@ -119,7 +119,7 @@ ask which of several signed-in GitHub accounts to use.
 
 The commit graph uses the [BranchKit](https://github.com/roly-289/undokit) NuGet package. Theming, grid styles, animations and
 token encryption (`Secrets`) use the [UIKit](https://github.com/roly-289/UIKit) packages (`UIKit.Controls` and `UIKit.Core`
-1.1.0). Pack UIKit into your NuGet feed (or publish it) before building RepoSync.
+1.2.x). Pack UIKit into your NuGet feed (or publish it) before building RepoSync.
 
 ## Tests and CI
 

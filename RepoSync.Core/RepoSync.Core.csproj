@@ -8,6 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\NuGetCollector.Core\NuGetCollector.Core.csproj" />
     <PackageReference Include="BranchKit" Version="1.3.0" />
-    <PackageReference Include="UIKit.Core" Version="1.1.0" /> <!-- Secrets (DPAPI) -->
+    <PackageReference Include="UIKit.Core" Version="1.2.*-*" /> <!-- Secrets (DPAPI) -->
   </ItemGroup>
 </Project>
