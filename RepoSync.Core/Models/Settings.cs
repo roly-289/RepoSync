@@ -36,6 +36,7 @@ public class Settings
         File.WriteAllText(PathFile, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public string Token
     {
         get
