@@ -18,6 +18,7 @@ public partial class MainWindow : Window
         var st = Settings.Load();
         UserBox.Text = st.Profile;
         TokenBox.Password = st.Token;
+        PublishTokenBox.Password = st.PublishToken;
         FolderBox.Text = st.LocalFolder != "" ? st.LocalFolder
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
         FeedBox.Text = st.NuGetFeed;
@@ -64,7 +65,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var st = new Settings { Profile = UserBox.Text.Trim(), LocalFolder = FolderBox.Text.Trim(), NuGetFeed = FeedBox.Text.Trim(), Theme = ThemeBox.SelectedItem as string ?? "Dark", IncludeNewLibraries = IncludeNewBox.IsChecked == true, ShowGraph = ShowGraphBox.IsChecked == true, GraphBottomWhenVertical = GraphBottomBox.IsChecked == true, Token = TokenBox.Password, Repos = _repos.ToList() };
+            var st = new Settings { Profile = UserBox.Text.Trim(), LocalFolder = FolderBox.Text.Trim(), NuGetFeed = FeedBox.Text.Trim(), Theme = ThemeBox.SelectedItem as string ?? "Dark", IncludeNewLibraries = IncludeNewBox.IsChecked == true, ShowGraph = ShowGraphBox.IsChecked == true, GraphBottomWhenVertical = GraphBottomBox.IsChecked == true, Token = TokenBox.Password, PublishToken = PublishTokenBox.Password, Repos = _repos.ToList() };
             st.Save();
             ShowSaved(st.LastSaved);
         }

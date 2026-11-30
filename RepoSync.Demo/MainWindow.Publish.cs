@@ -17,9 +17,9 @@ public partial class MainWindow
     async Task PublishRepo(RepoItem r)
     {
         if (_busy || _feedPath == "" || !r.PublishEnabled) return;
-        var token = TokenBox.Password.Trim();
+        var token = PublishTokenBox.Password.Trim() is { Length: > 0 } w ? w : TokenBox.Password.Trim(); // separate write token if given
         var owner = ProfileName();
-        if (token == "" || owner == "") { r.Status = "Publish failed: enter the GitHub profile and a token with the write:packages scope"; return; }
+        if (token == "" || owner == "") { r.Status = "Publish failed: enter the GitHub profile and a write token (write:packages)"; return; }
 
         _busy = true;
         UpdateBtn.IsEnabled = CheckBtn.IsEnabled = false;
