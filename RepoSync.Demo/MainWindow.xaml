@@ -215,7 +215,16 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Message" Binding="{Binding Message}" IsReadOnly="True" Width="*" CellStyle="{StaticResource OutcomeCell}"/>
+        <!-- a read-only TextBox so the message can be selected and copied -->
+        <DataGridTemplateColumn Header="Message" SortMemberPath="Message" Width="*" CellStyle="{StaticResource OutcomeCell}">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <TextBox Text="{Binding Message, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                       Foreground="{DynamicResource GridForeground}" TextWrapping="Wrap" MaxHeight="60"
+                       VerticalScrollBarVisibility="Auto" VerticalAlignment="Center" ToolTip="{Binding Detail}"/>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
       </DataGrid.Columns>
     </DataGrid>
     <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns"/>
