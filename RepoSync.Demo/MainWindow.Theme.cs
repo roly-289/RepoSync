@@ -10,7 +10,7 @@ public partial class MainWindow
 
     void ApplyTheme()
     {
-        var dark = AppTheme.Apply(ThemeBox.SelectedItem as string);
+        var dark = AppTheme.Apply(_vm.Theme);
 
         // Controls and the title bar follow the theme. The commit graph is drawn by BranchKit, so set its colours here.
         Graph.Background = new SolidColorBrush(dark ? Color.FromRgb(0x1E, 0x1E, 0x1E) : Colors.White);

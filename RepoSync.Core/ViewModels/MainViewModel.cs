@@ -1,0 +1,538 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows.Input;
+using BranchKit;
+using NuGet.Versioning;
+using NuGetCollector;
+
+namespace RepoSync;
+
+/// <summary>
+/// Everything the main window shows and does, with no WPF in it: the settings, the repo list, the commands behind the
+/// buttons and menus, and the operations (load, check, update, pack, publish, open). The window binds to it and supplies
+/// <see cref="IViewServices"/> for dialogs, the clipboard and animations, so it can be tested with a fake.
+/// </summary>
+public sealed class MainViewModel : ObservableObject
+{
+    readonly IViewServices _ui;
+    readonly Action<Settings> _save;
+    readonly string _version;
+
+    public ObservableCollection<RepoItem> Repos { get; } = new();
+
+    // ---- Settings ------------------------------------------------------------------------------------------
+
+    string _profile = "", _token = "", _writeToken = "", _folder = "", _feedFolder = "", _theme = "Dark";
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun;
+
+    public string Profile { get => _profile; set => Set(ref _profile, value); }
+    /// <summary>Read token: lists repos.</summary>
+    public string Token { get => _token; set => Set(ref _token, value); }
+    /// <summary>Optional separate token with write:packages, used only by Publish.</summary>
+    public string WriteToken { get => _writeToken; set => Set(ref _writeToken, value); }
+    public string Folder { get => _folder; set => Set(ref _folder, value); }
+    public string FeedFolder { get => _feedFolder; set => Set(ref _feedFolder, value); }
+    public string Theme { get => _theme; set { if (Set(ref _theme, AppThemeName(value))) Save(); } }
+    public bool IncludeNew { get => _includeNew; set { if (Set(ref _includeNew, value)) { Save(); ScanAll(); } } }
+    public bool ShowGraph { get => _showGraph; set { if (Set(ref _showGraph, value)) Save(); } }
+    public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
+    /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
+    public bool DryRun { get => _dryRun; set => Set(ref _dryRun, value); }
+
+    static string AppThemeName(string? t) => t is "System" or "Light" ? t : "Dark";
+
+    // ---- Shown state ---------------------------------------------------------------------------------------
+
+    string _title, _checkText = "", _savedText = "", _graphInfo = "Select a repo to see its branches";
+    bool _busy, _loading;
+    BranchTree? _graphTree;
+    RepoItem? _selected;
+
+    public string Title { get => _title; private set => Set(ref _title, value); }
+    public string CheckText { get => _checkText; private set => Set(ref _checkText, value); }
+    public string SavedText { get => _savedText; private set => Set(ref _savedText, value); }
+    public string GraphInfo { get => _graphInfo; private set => Set(ref _graphInfo, value); }
+    public BranchTree? GraphTree { get => _graphTree; private set => Set(ref _graphTree, value); }
+
+    /// <summary>True while a check, update, pack or publish runs; the commands that start another are disabled.</summary>
+    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) RaiseAllCanExecute(); } }
+    public bool Loading { get => _loading; private set { if (Set(ref _loading, value)) RaiseAllCanExecute(); } }
+
+    /// <summary>The row whose commit graph is shown. Set by the view when the selection changes.</summary>
+    public RepoItem? SelectedRepo { get => _selected; set { if (Set(ref _selected, value)) _ = ShowGraphAsync(value); } }
+
+    /// <summary>All selected rows (what the right-click menu acts on). Set by the view.</summary>
+    public IReadOnlyList<RepoItem> SelectedRows { get; set; } = [];
+
+    // ---- Commands ------------------------------------------------------------------------------------------
+
+    public ICommand LoadCommand { get; }
+    public ICommand BrowseFolderCommand { get; }
+    public ICommand BrowseFeedCommand { get; }
+    public ICommand SelectAllCommand { get; }
+    public ICommand SelectNoneCommand { get; }
+    public ICommand CheckCommand { get; }
+    public ICommand UpdateCommand { get; }
+    public ICommand UpdateRowCommand { get; }
+    public ICommand PackRowCommand { get; }
+    public ICommand PublishRowCommand { get; }
+    public ICommand OpenRowCommand { get; }
+    public ICommand CheckSelectedCommand { get; }
+    public ICommand RescanSelectedCommand { get; }
+    public ICommand CopyDetailsCommand { get; }
+
+    readonly List<Action> _canExecuteRaisers = [];
+
+    void RaiseAllCanExecute() { foreach (var raise in _canExecuteRaisers) raise(); }
+
+    AsyncRelayCommand Async(Func<object?, Task> run, Func<object?, bool>? can = null)
+    {
+        var c = new AsyncRelayCommand(run, can, ex => _ui.ShowMessage(ex.Message));
+        _canExecuteRaisers.Add(c.RaiseCanExecuteChanged);
+        return c;
+    }
+
+    RelayCommand Sync(Action<object?> run, Func<object?, bool>? can = null)
+    {
+        var c = new RelayCommand(run, can);
+        _canExecuteRaisers.Add(c.RaiseCanExecuteChanged);
+        return c;
+    }
+
+    // ---- Construction --------------------------------------------------------------------------------------
+
+    /// <param name="settings">What to start from (default: the saved settings).</param>
+    /// <param name="save">How settings are saved (default: to %APPDATA%\RepoSync\settings.json).</param>
+    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null)
+    {
+        _ui = ui;
+        _version = version;
+        _title = $"Repo Sync v{version}";
+        _save = save ?? (s => s.Save());
+        var st = settings ?? Settings.Load();
+
+        _profile = st.Profile;
+        _token = st.Token;
+        _writeToken = st.PublishToken;
+        _folder = st.LocalFolder != "" ? st.LocalFolder
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
+        _feedFolder = st.NuGetFeed;
+        _theme = AppThemeName(st.Theme);
+        _includeNew = st.IncludeNewLibraries;
+        _showGraph = st.ShowGraph;
+        _graphBottom = st.GraphBottomWhenVertical;
+        _scanRoot = _folder;
+        ShowSaved(st.LastSaved);
+
+        Repos.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems == null) return;
+            foreach (RepoItem i in e.NewItems)
+            {
+                if (_feed != null) _ = ScanRepo(i); // a repo added after startup
+                else _ = RefreshSolutions(i);
+                i.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(RepoItem.IsSelected)) Save(); };
+            }
+        };
+        foreach (var r in st.Repos)
+        {
+            if (r.Status == "Working…") r.Status = "Interrupted";
+            Repos.Add(r);
+        }
+
+        LoadCommand = Async(_ => LoadReposAsync(), _ => !Loading);
+        BrowseFolderCommand = Sync(_ => BrowseFolder());
+        BrowseFeedCommand = Sync(_ => BrowseFeed());
+        SelectAllCommand = Sync(_ => { foreach (var r in Repos) r.IsSelected = true; });
+        SelectNoneCommand = Sync(_ => { foreach (var r in Repos) r.IsSelected = false; });
+        CheckCommand = Async(_ => CheckRepos(Repos.ToList()), _ => !Busy);
+        UpdateCommand = Async(_ => UpdateOrCheck(Repos.Where(r => r.IsSelected).ToList()), _ => !Busy);
+        UpdateRowCommand = Async(p => p is RepoItem r ? UpdateOrCheck([r]) : Task.CompletedTask, _ => !Busy);
+        PackRowCommand = Async(p => p is RepoItem r ? PackRepo(r) : Task.CompletedTask, _ => !Busy);
+        PublishRowCommand = Async(p => p is RepoItem r ? PublishRepo(r) : Task.CompletedTask, _ => !Busy);
+        OpenRowCommand = Sync(p => { if (p is RepoItem r && r.DefaultSolution() is { } path) OpenSolution(path, r); });
+        CheckSelectedCommand = Async(_ => CheckRepos(SelectedRows.ToList()), _ => !Busy);
+        RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
+        CopyDetailsCommand = Sync(_ =>
+        {
+            var text = string.Join("\n\n", SelectedRows.Select(r => $"{r.Name}\n{r.Detail}"));
+            if (text != "") _ui.CopyText(text);
+        });
+    }
+
+    /// <summary>Called when the window has loaded: reads the NuGet feed and scans the repos.</summary>
+    public Task StartAsync() => ReloadFeed();
+
+    /// <summary>Called when the window closes.</summary>
+    public void Shutdown() => Save();
+
+    // ---- Settings ------------------------------------------------------------------------------------------
+
+    void ShowSaved(DateTime? t) => SavedText = t == null ? "Not saved yet" : $"Last saved: {t:dd MMM yyyy HH:mm:ss}";
+
+    /// <summary>The profile name; accepts a full profile URL.</summary>
+    public string ProfileName()
+    {
+        var u = Profile.Trim().TrimEnd('/');
+        return u[(u.LastIndexOf('/') + 1)..];
+    }
+
+    public void Save()
+    {
+        try
+        {
+            var st = new Settings
+            {
+                Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, GraphBottomWhenVertical = GraphBottom,
+                Token = Token, PublishToken = WriteToken, Repos = Repos.ToList(),
+            };
+            _save(st);
+            ShowSaved(st.LastSaved ?? DateTime.Now);
+        }
+        catch { /* non-fatal */ }
+    }
+
+    void BrowseFolder()
+    {
+        if (_ui.PickFolder(Folder) is { } d) { Folder = d; FolderCommitted(); }
+    }
+
+    void BrowseFeed()
+    {
+        if (_ui.PickFolder(FeedFolder) is { } d) { FeedFolder = d; _ = ReloadFeed(); }
+    }
+
+    /// <summary>The local folder box lost focus: the Pack and Open buttons depend on where the repos are.</summary>
+    public void FolderCommitted() => RescanIfFolderChanged();
+
+    /// <summary>The feed box lost focus.</summary>
+    public void FeedCommitted()
+    {
+        if (FeedFolder.Trim() != _feedPath) _ = ReloadFeed();
+    }
+
+    // ---- Loading the repo list -----------------------------------------------------------------------------
+
+    async Task LoadReposAsync()
+    {
+        var user = ProfileName();
+        var token = Token;
+        if (user == "" && token == "") { _ui.ShowMessage("Enter a profile name or token."); return; }
+        Save();
+        Loading = true;
+        try
+        {
+            var fetched = await GitHubClient.ListReposAsync(user, token);
+            MergeRepos(fetched);
+
+            var who = token == "" ? "no token" : await GitHubClient.DescribeTokenAsync(token);
+            Title = $"Repo Sync v{_version} - {Repos.Count} repos ({Repos.Count(r => r.Private)} private), {who}";
+            if (fetched.Count == 0)
+                _ui.ShowMessage(token != ""
+                    ? "GitHub returned no repos for this token. For a fine-grained token, set Repository access to 'All repositories' (or select repos) and the right Resource owner."
+                    : $"No public repos found for '{user}'. Private repos need a token.");
+        }
+        catch (Exception ex) { _ui.ShowMessage(ex.Message, "Load failed"); }
+        finally
+        {
+            Loading = false;
+            Save();
+        }
+    }
+
+    /// <summary>
+    /// Merges into the existing list so nothing already known (branch, commit, status, dates…) is lost. Only repos GitHub
+    /// no longer returns are removed; nothing changes at all if GitHub returned nothing.
+    /// </summary>
+    public void MergeRepos(List<GitHubRepo> fetched)
+    {
+        if (fetched.Count == 0) return;
+        var names = fetched.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var gone in Repos.Where(r => !names.Contains(r.Name)).ToList()) Repos.Remove(gone);
+        for (int i = 0; i < fetched.Count; i++)
+        {
+            var f = fetched[i];
+            var idx = Repos.ToList().FindIndex(r => string.Equals(r.Name, f.Name, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0) { Repos.Insert(Math.Min(i, Repos.Count), new RepoItem { Name = f.Name, CloneUrl = f.CloneUrl, Private = f.Private }); continue; }
+            Repos[idx].CloneUrl = f.CloneUrl;
+            Repos[idx].Private = f.Private;
+            if (idx != i) Repos.Move(idx, i); // keep GitHub's order
+        }
+    }
+
+    // ---- Check and update ----------------------------------------------------------------------------------
+
+    // A dry run never changes anything: "update" just checks the remote.
+    Task UpdateOrCheck(List<RepoItem> list) => DryRun ? CheckRepos(list) : UpdateRepos(list);
+
+    public async Task CheckRepos(List<RepoItem> list)
+    {
+        var root = Folder.Trim();
+        if (Busy || list.Count == 0 || root == "") return;
+        Busy = true;
+        try
+        {
+            GitService.User = ProfileName();
+            foreach (var r in list) r.RemoteState = "Checking…";
+            var gate = new SemaphoreSlim(4); // a few fetches at a time
+            await Task.WhenAll(list.Select(async r =>
+            {
+                await gate.WaitAsync();
+                try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); }
+                catch (Exception ex) { r.RemoteState = "Error: " + ex.Message; }
+                finally { gate.Release(); }
+            }));
+            var behind = Repos.Count(r => r.RemoteState.Contains("ehind") || r.RemoteState.Contains("newer branch"));
+            CheckText = $"{behind} of {Repos.Count} need updating (checked {DateTime.Now:HH:mm:ss})";
+        }
+        finally
+        {
+            Busy = false;
+            Save();
+        }
+    }
+
+    public async Task UpdateRepos(List<RepoItem> sel)
+    {
+        var root = Folder.Trim();
+        if (Busy || sel.Count == 0 || root == "") return;
+        Busy = true;
+        GitService.User = ProfileName();
+        try
+        {
+            Directory.CreateDirectory(root);
+            foreach (var r in sel)
+            {
+                var (oldBranch, oldCommit) = (r.Branch, r.LastCommit);
+                r.Hold = true; // keep showing the old text until we animate the swap
+                r.Outcome = "";
+                r.Status = "Working…";
+                try { r.Status = await Task.Run(() => GitService.Sync(root, r)); }
+                catch (Exception ex) { r.Status = "Error: " + ex.Message; }
+                if (r.Status.StartsWith("OK")) r.LastUpdated = DateTime.Now; // only successful syncs
+                try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); } // refresh Remote column
+                catch (Exception ex) { r.RemoteState = "Error: " + ex.Message; }
+                var branchChanged = oldBranch != "" && r.Branch != oldBranch;
+                var commitChanged = oldCommit != "" && r.LastCommit != oldCommit;
+                try
+                {
+                    await Task.WhenAll(
+                        branchChanged ? _ui.TypeSwap(oldBranch, r.Branch, v => r.BranchShown = v) : Task.CompletedTask,
+                        commitChanged ? _ui.TypeSwap(oldCommit, r.LastCommit, v => r.CommitShown = v) : Task.CompletedTask);
+                }
+                finally { r.Hold = false; r.BranchShown = r.Branch; r.CommitShown = r.LastCommit; }
+
+                if (r.Status == "OK" && oldCommit != "") // we know what it was before, so we can say what happened
+                {
+                    var changed = branchChanged || commitChanged;
+                    r.Status = changed ? "OK — updated" : "OK — no changes";
+                    r.Outcome = changed ? "updated" : "unchanged";
+                    _ui.FlashOutcome(r, changed);
+                }
+            }
+        }
+        finally
+        {
+            Busy = false;
+            Save();
+        }
+        _ = ShowGraphAsync(SelectedRepo);
+        foreach (var r in sel) _ = ScanRepo(r); // the checked-out code changed
+    }
+
+    // ---- Commit graph --------------------------------------------------------------------------------------
+
+    int _graphSeq;
+
+    async Task ShowGraphAsync(RepoItem? r)
+    {
+        var seq = ++_graphSeq;
+        if (r == null) return;
+        var dir = Path.Combine(Folder.Trim(), r.Name);
+        if (!Directory.Exists(Path.Combine(dir, ".git")))
+        {
+            GraphTree = null;
+            GraphInfo = $"{r.Name}: not cloned yet";
+            return;
+        }
+        GraphInfo = $"{r.Name}: loading…";
+        var (tree, info) = await Task.Run(() => CommitGraph.Build(dir));
+        if (seq != _graphSeq) return; // selection changed meanwhile
+        GraphTree = tree;
+        GraphInfo = $"{r.Name}: {info}";
+    }
+
+    // ---- Open: the repo's solution file --------------------------------------------------------------------
+
+    async Task RefreshSolutions(RepoItem r)
+    {
+        var dir = Path.Combine(Folder.Trim(), r.Name);
+        r.SetSolutions(await Task.Run(() => SolutionFinder.Find(dir)));
+    }
+
+    public void OpenSolution(string path, RepoItem r)
+    {
+        try { _ui.OpenPath(path); }
+        catch (Exception ex) { r.Status = "Could not open solution: " + ex.Message; }
+    }
+
+    /// <summary>The folder a repo is cloned into.</summary>
+    public string RepoFolder(RepoItem r) => Path.Combine(Folder.Trim(), r.Name);
+
+    // ---- Pack: packages built in bin folders, and library projects, that are ahead of the NuGet feed -------
+
+    IReadOnlyDictionary<string, NuGetVersion>? _feed; // highest version of each package in the feed
+    string _feedPath = "";
+    string _scanRoot = "";
+    readonly SemaphoreSlim _scanGate = new(2); // a few repos scanned at once
+
+    public async Task ReloadFeed()
+    {
+        var path = FeedFolder.Trim();
+        Save();
+        _feedPath = path;
+        if (path == "" || !Directory.Exists(path))
+        {
+            _feed = null;
+            foreach (var r in Repos) { r.ScanGen++; r.SetPack(PackPhase.Unknown, null, "Set the NuGet feed folder to enable Pack"); _ = RefreshSolutions(r); }
+            return;
+        }
+        foreach (var r in Repos) r.SetPack(PackPhase.Scanning);
+        var feed = await PackageCollector.LoadFeedAsync(path);
+        if (path != _feedPath) return; // changed again while loading
+        _feed = feed;
+        ScanAll();
+    }
+
+    void RescanIfFolderChanged()
+    {
+        if (Folder.Trim() == _scanRoot) return;
+        _scanRoot = Folder.Trim();
+        if (_feed != null) ScanAll();
+        else foreach (var r in Repos.ToList()) _ = RefreshSolutions(r);
+    }
+
+    void ScanAll()
+    {
+        _scanRoot = Folder.Trim();
+        foreach (var r in Repos.ToList()) _ = ScanRepo(r);
+    }
+
+    public async Task ScanRepo(RepoItem r)
+    {
+        _ = RefreshSolutions(r);
+        var gen = ++r.ScanGen;
+        var feed = _feed;
+        var feedPath = _feedPath;
+        var dir = RepoFolder(r);
+        if (feed == null) { r.SetPack(PackPhase.Unknown, null, "Set the NuGet feed folder to enable Pack"); return; }
+        if (!Directory.Exists(Path.Combine(dir, ".git"))) { r.SetPack(PackPhase.Unknown, null, "Not cloned"); return; }
+
+        r.SetPack(PackPhase.Scanning);
+        var includeNew = IncludeNew;
+        await _scanGate.WaitAsync();
+        try
+        {
+            if (gen != r.ScanGen) return;
+            var scan = await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNew));
+            if (gen != r.ScanGen) return; // the repo changed while we were scanning; a newer scan is on its way
+            r.SetPack(scan.Candidates.Count > 0 ? PackPhase.Ready : PackPhase.None, scan.Candidates);
+        }
+        catch (Exception ex)
+        {
+            if (gen == r.ScanGen) r.SetPack(PackPhase.Unknown, null, "Scan failed: " + ex.Message);
+        }
+        finally { _scanGate.Release(); }
+    }
+
+    public async Task PackRepo(RepoItem r)
+    {
+        if (Busy || r.Pack is not (PackPhase.Ready or PackPhase.None) || _feedPath == "" || _feed == null) return;
+        if (DryRun) // list what would happen, change nothing
+        {
+            r.Status = r.Pack == PackPhase.Ready
+                ? "OK — dry run, would add to feed: " + string.Join(", ", r.PackCandidates.Select(c => $"{c.Id} {c.Version}"))
+                : "OK — dry run, nothing is ahead of the feed (a first package would be made for libraries not yet in it)";
+            return;
+        }
+        Busy = true;
+        var candidates = r.PackCandidates.ToList();
+        var firstPackage = r.Pack == PackPhase.None;
+        r.ScanGen++; // ignore any scan that is still running for this repo
+        r.SetPack(firstPackage ? PackPhase.Scanning : PackPhase.Packing, candidates);
+        r.Status = "Working…";
+        try
+        {
+            if (firstPackage) // nothing was ahead of the feed: include libraries that were never packed (initial package)
+            {
+                var dir = RepoFolder(r);
+                var feed = _feed; var feedPath = _feedPath;
+                candidates = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNewProjects: true))).Candidates.ToList();
+                if (candidates.Count == 0) { r.Status = "OK — no library projects to pack"; return; }
+                r.SetPack(PackPhase.Packing, candidates);
+            }
+            var results = await Task.Run(() => PackageCollector.PackAsync(candidates, _feedPath));
+            var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
+            var failed = results.Except(ok).ToList();
+
+            if (ok.Count > 0 && _feed != null) // keep the feed index current
+            {
+                var feed = new Dictionary<string, NuGetVersion>(_feed, StringComparer.OrdinalIgnoreCase);
+                foreach (var p in ok) feed[p.Id] = NuGetVersion.Parse(p.Version);
+                _feed = feed;
+            }
+            r.Status = failed.Count == 0
+                ? $"OK — added to feed: {string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}"))}"
+                : $"Pack failed: {failed[0].Id} {failed[0].Version}: {failed[0].Status}";
+        }
+        catch (Exception ex) { r.Status = "Pack failed: " + ex.Message; }
+        finally
+        {
+            Busy = false;
+            Save();
+            _ = ScanRepo(r); // whatever is still ahead (e.g. after a failure) stays enabled
+        }
+    }
+
+    // ---- Publish: push a repo's packages (latest version in the feed folder) to GitHub Packages ------------
+
+    public async Task PublishRepo(RepoItem r)
+    {
+        if (Busy || _feedPath == "" || !r.PublishEnabled) return;
+        var token = WriteToken.Trim() is { Length: > 0 } w ? w : Token.Trim(); // separate write token if given
+        var owner = ProfileName();
+        if (!DryRun && (token == "" || owner == "")) { r.Status = "Publish failed: enter the GitHub profile and a write token (write:packages)"; return; }
+
+        Busy = true;
+        r.PublishBusy = true;
+        r.Status = "Working…";
+        try
+        {
+            // The repo's library projects name the packages; the feed folder holds the built versions.
+            var dir = RepoFolder(r);
+            var feedPath = _feedPath;
+            var dry = DryRun;
+            var all = await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, new Dictionary<string, NuGetVersion>(), includeNewProjects: true));
+            var ids = all.Candidates.Select(c => c.Id).Distinct().ToList();
+            if (ids.Count == 0) { r.Status = "OK — no library projects to publish"; return; }
+
+            var results = await Task.Run(() => PackageCollector.PublishAsync(ids, feedPath, owner, token, dry));
+            var failed = results.FirstOrDefault(x => x.Status.StartsWith("Failed"));
+            var would = results.Where(x => x.Status == "Would publish").ToList();
+            var pushed = results.Where(x => x.Status == "Published").ToList();
+            var skipped = results.Where(x => x.Status == "Already published").ToList();
+            r.Status = failed != null ? $"Publish failed: {failed.Id} {failed.Version}: {failed.Status}"
+                : would.Count > 0 ? $"OK — dry run, would publish {string.Join(", ", would.Select(x => $"{x.Id} {x.Version}"))}"
+                : pushed.Count > 0 ? $"OK — published {string.Join(", ", pushed.Select(x => $"{x.Id} {x.Version}"))}"
+                : $"OK — already on GitHub Packages: {string.Join(", ", skipped.Select(x => $"{x.Id} {x.Version}"))}";
+        }
+        catch (Exception ex) { r.Status = "Publish failed: " + ex.Message.Replace(token, "***"); }
+        finally
+        {
+            r.PublishBusy = false;
+            Busy = false;
+            Save();
+        }
+    }
+}

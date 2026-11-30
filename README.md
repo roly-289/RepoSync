@@ -111,9 +111,9 @@ ask which of several signed-in GitHub accounts to use.
 
 | Folder | |
 |---|---|
-| `RepoSync.csproj` | The WPF app: windows and XAML only. `MainWindow*.cs` is split by feature: list and updates, graph, animation, pack, open. |
+| `RepoSync.Demo/` | The WPF app: window and XAML bindings. `MainWindow*.cs` holds only what needs WPF: theme, layout and vertical mode, the graph control, password boxes, dialogs and animations (it implements `IViewServices`). |
 | `RepoSync.Tests/` | Unit tests (see below). |
-| `RepoSync.Core/` | No UI. `Models/`: `RepoItem` (one table row) and `Settings`. `Services/`: `GitService` (runs git, sync, remote check), `GitHubClient` (repo listing), `CommitGraph` (builds the BranchKit tree). |
+| `RepoSync.Core/` | No UI. `ViewModels/`: `MainViewModel` (settings, the repo list, every command and operation: load, check, update, pack, publish, open), `IViewServices` (what it asks of the window), `RelayCommand`. `Models/`: `RepoItem` (one table row) and `Settings`. `Services/`: `GitService` (runs git, sync, remote check), `GitHubClient` (repo listing), `CommitGraph` (builds the BranchKit tree). |
 | `NuGetCollector.Core/` | Scans for packages and projects and packs them. Shared by RepoSync and NuGetCollector. |
 | `NuGetCollector/` | A standalone app. It moves newer `.nupkg` files from a solutions folder into a feed, and can pack projects that are ahead of the feed. |
 

@@ -1,0 +1,21 @@
+namespace RepoSync;
+
+/// <summary>What the view model needs from the window: dialogs, the clipboard, opening files and the animations.</summary>
+public interface IViewServices
+{
+    void ShowMessage(string text, string title = "");
+
+    /// <summary>A folder chosen by the user, or null if they cancelled.</summary>
+    string? PickFolder(string? initial);
+
+    void CopyText(string text);
+
+    /// <summary>Opens a file in the app registered for it. May throw.</summary>
+    void OpenPath(string path);
+
+    /// <summary>Erases <paramref name="old"/> and types <paramref name="new"/>, passing each step to <paramref name="set"/>.</summary>
+    Task TypeSwap(string old, string @new, Action<string> set);
+
+    /// <summary>Flashes the Status and Message cells of the row: green if it was updated, grey-blue if nothing changed.</summary>
+    void FlashOutcome(RepoItem item, bool updated);
+}

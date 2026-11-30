@@ -1,218 +1,128 @@
-using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using UIKit.Controls;
 
 namespace RepoSync;
 
-public partial class MainWindow : Window
+/// <summary>
+/// The window: bindings are in MainWindow.xaml and the logic is in <see cref="MainViewModel"/>. What stays here is what
+/// needs WPF itself: the theme and layout, the commit graph control, password boxes, and the dialogs and animations that
+/// the view model asks for through <see cref="IViewServices"/>.
+/// </summary>
+public partial class MainWindow : Window, IViewServices
 {
     static readonly string Ver = (System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)) ?? "?";
-    readonly ObservableCollection<RepoItem> _repos = new();
+    readonly MainViewModel _vm;
 
     public MainWindow()
     {
         InitializeComponent();
-        Title = $"Repo Sync v{Ver}";
-        Grid.ItemsSource = _repos;
-        var st = Settings.Load();
-        UserBox.Text = st.Profile;
-        TokenBox.Password = st.Token;
-        PublishTokenBox.Password = st.PublishToken;
-        FolderBox.Text = st.LocalFolder != "" ? st.LocalFolder
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
-        FeedBox.Text = st.NuGetFeed;
-        ThemeBox.ItemsSource = new[] { "System", "Light", "Dark" };
-        ThemeBox.SelectedItem = st.Theme is "System" or "Light" ? st.Theme : "Dark";
+        _vm = new MainViewModel(this, Ver);
+        DataContext = _vm;
+
+        // A PasswordBox can't be bound, so the two tokens are copied across.
+        TokenBox.Password = _vm.Token;
+        PublishTokenBox.Password = _vm.WriteToken;
+        TokenBox.PasswordChanged += (_, _) => _vm.Token = TokenBox.Password;
+        PublishTokenBox.PasswordChanged += (_, _) => _vm.WriteToken = PublishTokenBox.Password;
+
+        ThemeBox.ItemsSource = AppTheme.Choices;
+        ThemeBox.SelectedItem = _vm.Theme;
         ApplyTheme();
         InstallGridTheme();
-        ShowGraphBox.IsChecked = st.ShowGraph;
-        GraphBottomBox.IsChecked = st.GraphBottomWhenVertical;
+        Graph.Tree = _vm.GraphTree;
+        _vm.PropertyChanged += (_, e) =>
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(MainViewModel.Theme): ApplyTheme(); break;
+                case nameof(MainViewModel.ShowGraph) or nameof(MainViewModel.GraphBottom): ApplyLayout(); break;
+                case nameof(MainViewModel.GraphTree): Graph.Tree = _vm.GraphTree; break;
+            }
+        };
+
         Body.SizeChanged += (_, _) => UpdateTableCap();
         ApplyCompact(false);
         SizeChanged += (_, _) => { var tall = ActualHeight > ActualWidth; if (tall != _compact) ApplyCompact(tall); };
-        ThemeBox.SelectionChanged += (_, _) => { ApplyTheme(); SaveSettings(); };
-        IncludeNewBox.IsChecked = st.IncludeNewLibraries;
-        Loaded += (_, _) => _ = ReloadFeed();
-        FolderBox.LostFocus += (_, _) => RescanIfFolderChanged();
-        _repos.CollectionChanged += (_, e) =>
+
+        FolderBox.LostFocus += (_, _) => _vm.FolderCommitted();
+        FeedBox.LostFocus += (_, _) => _vm.FeedCommitted();
+        Loaded += (_, _) => _ = _vm.StartAsync();
+        Closing += (_, _) => _vm.Shutdown();
+    }
+
+    // ---- Table events that need the visual tree ------------------------------------------------------------
+
+    void Grid_SelectionChanged(object s, SelectionChangedEventArgs e)
+    {
+        _vm.SelectedRows = Grid.SelectedItems.OfType<RepoItem>().ToList();
+        _vm.SelectedRepo = Grid.SelectedItem as RepoItem;
+    }
+
+    // Right-clicking a row selects it (unless it is already part of the selection), so the menu acts on what you clicked.
+    void Grid_RightClick(object s, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        for (var d = e.OriginalSource as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
         {
-            if (e.NewItems != null)
-                foreach (RepoItem i in e.NewItems)
-                {
-                    if (_feed != null) _ = ScanRepo(i); // a repo added after startup
-                    else _ = RefreshSolutions(i);
-                    i.PropertyChanged += (_, a) => { if (a.PropertyName == nameof(RepoItem.IsSelected)) SaveSettings(); };
-                }
+            if (d is DataGridRow row)
+            {
+                if (!row.IsSelected) { Grid.SelectedItems.Clear(); row.IsSelected = true; }
+                return;
+            }
+        }
+    }
+
+    // Dropdown half of the Open split button (only shown when a repo has several solutions): choose which one to open.
+    void RowOpenMenu_Click(object s, RoutedEventArgs e)
+    {
+        if (s is not FrameworkElement el || el.DataContext is not RepoItem r || r.Solutions.Count == 0) return;
+        var root = _vm.RepoFolder(r);
+        var def = r.DefaultSolution();
+        var menu = new ContextMenu
+        {
+            PlacementTarget = el,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
         };
-        foreach (var r in st.Repos)
+        foreach (var path in r.Solutions)
         {
-            if (r.Status == "Working…") r.Status = "Interrupted";
-            _repos.Add(r);
+            var item = new MenuItem
+            {
+                Header = Path.GetRelativePath(root, path),
+                FontWeight = path == def ? FontWeights.Bold : FontWeights.Normal,
+            };
+            item.Click += (_, _) => _vm.OpenSolution(path, r);
+            menu.Items.Add(item);
         }
-        ShowSaved(st.LastSaved);
-        Closing += (_, _) => SaveSettings();
+        menu.IsOpen = true;
     }
 
-    void ShowSaved(DateTime? t) => SavedText.Text = t == null ? "Not saved yet" : $"Last saved: {t:dd MMM yyyy HH:mm:ss}";
+    // ---- What the view model asks of the window ------------------------------------------------------------
 
-    string ProfileName()
-    {
-        var u = UserBox.Text.Trim().TrimEnd('/');
-        return u[(u.LastIndexOf('/') + 1)..]; // accepts a full profile URL
-    }
+    void IViewServices.ShowMessage(string text, string title) => MessageBox.Show(this, text, title);
 
-    void SaveSettings()
-    {
-        try
-        {
-            var st = new Settings { Profile = UserBox.Text.Trim(), LocalFolder = FolderBox.Text.Trim(), NuGetFeed = FeedBox.Text.Trim(), Theme = ThemeBox.SelectedItem as string ?? "Dark", IncludeNewLibraries = IncludeNewBox.IsChecked == true, ShowGraph = ShowGraphBox.IsChecked == true, GraphBottomWhenVertical = GraphBottomBox.IsChecked == true, Token = TokenBox.Password, PublishToken = PublishTokenBox.Password, Repos = _repos.ToList() };
-            st.Save();
-            ShowSaved(st.LastSaved);
-        }
-        catch { /* non-fatal */ }
-    }
-
-    void Browse_Click(object s, RoutedEventArgs e)
+    string? IViewServices.PickFolder(string? initial)
     {
         var d = new Microsoft.Win32.OpenFolderDialog();
-        if (d.ShowDialog() == true) { FolderBox.Text = d.FolderName; RescanIfFolderChanged(); }
+        if (Directory.Exists(initial)) d.InitialDirectory = initial;
+        return d.ShowDialog(this) == true ? d.FolderName : null;
     }
 
-    void SelectAll_Click(object s, RoutedEventArgs e) { foreach (var r in _repos) r.IsSelected = true; }
-    void SelectNone_Click(object s, RoutedEventArgs e) { foreach (var r in _repos) r.IsSelected = false; }
+    void IViewServices.CopyText(string text) => Clipboard.SetText(text);
 
-    async void Load_Click(object s, RoutedEventArgs e)
+    // Opens in the app registered for .sln/.slnx.
+    void IViewServices.OpenPath(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+    Task IViewServices.TypeSwap(string old, string @new, Action<string> set) => GridAnimations.TypeSwap(old, @new, set);
+
+    void IViewServices.FlashOutcome(RepoItem item, bool updated)
     {
-        var user = ProfileName();
-        var token = TokenBox.Password;
-        if (user == "" && token == "") { MessageBox.Show("Enter a profile name or token."); return; }
-        SaveSettings();
-        LoadBtn.IsEnabled = false;
-        try
-        {
-            var fetched = await GitHubClient.ListReposAsync(user, token);
-            MergeRepos(fetched);
-
-            var who = token == "" ? "no token" : await GitHubClient.DescribeTokenAsync(token);
-            Title = $"Repo Sync v{Ver} - {_repos.Count} repos ({_repos.Count(r => r.Private)} private), {who}";
-            if (fetched.Count == 0)
-                MessageBox.Show(token != ""
-                    ? "GitHub returned no repos for this token. For a fine-grained token, set Repository access to 'All repositories' (or select repos) and the right Resource owner."
-                    : $"No public repos found for '{user}'. Private repos need a token.");
-        }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Load failed"); }
-        finally
-        {
-            LoadBtn.IsEnabled = true;
-            SaveSettings();
-        }
-    }
-
-    // Merge into the existing list so nothing already known (branch, commit, status, dates…) is lost.
-    // Only repos GitHub no longer returns are removed; nothing changes at all if GitHub returned nothing.
-    void MergeRepos(List<GitHubRepo> fetched)
-    {
-        if (fetched.Count == 0) return;
-        var names = fetched.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var gone in _repos.Where(r => !names.Contains(r.Name)).ToList()) _repos.Remove(gone);
-        for (int i = 0; i < fetched.Count; i++)
-        {
-            var f = fetched[i];
-            var idx = _repos.ToList().FindIndex(r => string.Equals(r.Name, f.Name, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) { _repos.Insert(Math.Min(i, _repos.Count), new RepoItem { Name = f.Name, CloneUrl = f.CloneUrl, Private = f.Private }); continue; }
-            _repos[idx].CloneUrl = f.CloneUrl;
-            _repos[idx].Private = f.Private;
-            if (idx != i) _repos.Move(idx, i); // keep GitHub's order
-        }
-    }
-
-    bool DryRun => DryRunBox.IsChecked == true;
-
-    // A dry run never changes anything: "update" just checks the remote.
-    Task UpdateOrCheck(List<RepoItem> list) => DryRun ? CheckRepos(list) : UpdateRepos(list);
-
-    void Update_Click(object s, RoutedEventArgs e) => _ = UpdateOrCheck(_repos.Where(r => r.IsSelected).ToList());
-
-    void RowUpdate_Click(object s, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)s).DataContext is RepoItem r) _ = UpdateOrCheck([r]);
-    }
-
-    void Check_Click(object s, RoutedEventArgs e) => _ = CheckRepos(_repos.ToList());
-
-    async Task CheckRepos(List<RepoItem> list)
-    {
-        var root = FolderBox.Text.Trim();
-        if (_busy || list.Count == 0 || root == "") return;
-        _busy = true;
-        GitService.User = ProfileName();
-        CheckBtn.IsEnabled = UpdateBtn.IsEnabled = false;
-        foreach (var r in list) r.RemoteState = "Checking…";
-        var gate = new SemaphoreSlim(4); // a few fetches at a time
-        await Task.WhenAll(list.Select(async r =>
-        {
-            await gate.WaitAsync();
-            try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); }
-            catch (Exception ex) { r.RemoteState = "Error: " + ex.Message; }
-            finally { gate.Release(); }
-        }));
-        var behind = _repos.Count(r => r.RemoteState.Contains("ehind") || r.RemoteState.Contains("newer branch"));
-        CheckText.Text = $"{behind} of {_repos.Count} need updating (checked {DateTime.Now:HH:mm:ss})";
-        CheckBtn.IsEnabled = UpdateBtn.IsEnabled = true;
-        _busy = false;
-        SaveSettings();
-    }
-
-    bool _busy;
-
-    async Task UpdateRepos(List<RepoItem> sel)
-    {
-        var root = FolderBox.Text.Trim();
-        if (_busy || sel.Count == 0 || root == "") return;
-        _busy = true;
-        GitService.User = ProfileName();
-        Directory.CreateDirectory(root);
-        // The table itself stays enabled: a disabled DataGrid is drawn in light colours under the Fluent theme.
-        // Row buttons are ignored while _busy is set instead.
-        UpdateBtn.IsEnabled = CheckBtn.IsEnabled = false;
-        foreach (var r in sel)
-        {
-            var (oldBranch, oldCommit) = (r.Branch, r.LastCommit);
-            r.Hold = true; // keep showing the old text until we animate the swap
-            r.Outcome = "";
-            r.Status = "Working…";
-            try { r.Status = await Task.Run(() => GitService.Sync(root, r)); }
-            catch (Exception ex) { r.Status = "Error: " + ex.Message; }
-            if (r.Status.StartsWith("OK")) r.LastUpdated = DateTime.Now; // only successful syncs
-            try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); } // refresh Remote column
-            catch (Exception ex) { r.RemoteState = "Error: " + ex.Message; }
-            var branchChanged = oldBranch != "" && r.Branch != oldBranch;
-            var commitChanged = oldCommit != "" && r.LastCommit != oldCommit;
-            try
-            {
-                await Task.WhenAll(
-                    branchChanged ? TypeSwap(oldBranch, r.Branch, v => r.BranchShown = v) : Task.CompletedTask,
-                    commitChanged ? TypeSwap(oldCommit, r.LastCommit, v => r.CommitShown = v) : Task.CompletedTask);
-            }
-            finally { r.Hold = false; r.BranchShown = r.Branch; r.CommitShown = r.LastCommit; }
-
-            if (r.Status == "OK" && oldCommit != "") // we know what it was before, so we can say what happened
-            {
-                var changed = branchChanged || commitChanged;
-                r.Status = changed ? "OK — updated" : "OK — no changes";
-                r.Outcome = changed ? "updated" : "unchanged";
-                // strong colour, settling to the faint tint the cell style keeps afterwards
-                var strong = changed ? Colors.LightGreen : Colors.LightSteelBlue;
-                var settle = Color.FromArgb(0x40, strong.R, strong.G, strong.B);
-                Flash(r, "Status", strong, settle);
-                Flash(r, "Message", strong, settle);
-            }
-        }
-        UpdateBtn.IsEnabled = CheckBtn.IsEnabled = true;
-        _busy = false;
-        SaveSettings();
-        _ = ShowGraph(Grid.SelectedItem as RepoItem);
-        foreach (var r in sel) _ = ScanRepo(r); // the checked-out code changed
+        // strong colour, settling to the faint tint the cell style keeps afterwards
+        var strong = updated ? Colors.LightGreen : Colors.LightSteelBlue;
+        var settle = Color.FromArgb(0x40, strong.R, strong.G, strong.B);
+        Flash(item, "Status", strong, settle);
+        Flash(item, "Message", strong, settle);
     }
 }

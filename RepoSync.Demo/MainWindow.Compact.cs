@@ -39,7 +39,7 @@ public partial class MainWindow
     {
         _compact = on;
         RepoItem.Compact = on;
-        foreach (var r in _repos) r.RefreshText();
+        foreach (var r in _vm.Repos) r.RefreshText();
 
         foreach (var (key, wide, narrow) in Texts) Resources[key] = on ? narrow : wide;
         Resources["TopPad"] = on ? new Thickness(6, 2, 6, 2) : new Thickness(12, 2, 12, 2);
@@ -78,13 +78,11 @@ public partial class MainWindow
 
     void UpdateTableCap() => Grid.MaxHeight = _graphBottom && Body.ActualHeight > 0 ? Body.ActualHeight * BottomTableShare : double.PositiveInfinity;
 
-    void GraphOption_Click(object sender, RoutedEventArgs e) { ApplyLayout(); SaveSettings(); }
-
     // Where the commit graph goes: hidden, on the right (narrower in vertical mode), or under the table (vertical mode only, if chosen).
     void ApplyLayout()
     {
-        bool show = ShowGraphBox.IsChecked == true;
-        bool bottom = show && _compact && GraphBottomBox.IsChecked == true;
+        bool show = _vm.ShowGraph;
+        bool bottom = show && _compact && _vm.GraphBottom;
         bool right = show && !bottom;
         GraphPanel.Visibility = Split.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
 

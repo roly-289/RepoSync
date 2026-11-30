@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:bk="clr-namespace:BranchKit;assembly=BranchKit"
-        Title="Repo Sync" Icon="Assets/app.ico" Height="600" Width="900">
+        Title="{Binding Title}" Icon="Assets/app.ico" Height="600" Width="900">
   <Window.Resources>
    <ResourceDictionary>
     <ResourceDictionary.MergedDictionaries>
@@ -61,39 +61,39 @@
     </Grid.RowDefinitions>
     <WrapPanel Margin="0,0,0,8">
       <TextBlock Text="{DynamicResource TxtProfile}" VerticalAlignment="Center"/>
-      <TextBox x:Name="UserBox" Width="150" Margin="6,0,12,0"/>
+      <TextBox x:Name="UserBox" Text="{Binding Profile, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="6,0,12,0"/>
       <TextBlock Text="{DynamicResource TxtToken}" VerticalAlignment="Center"/>
       <PasswordBox x:Name="TokenBox" Width="150" Margin="6,0,12,0" ToolTip="Read token: lists and clones repos"/>
       <TextBlock Text="{DynamicResource TxtWriteToken}" VerticalAlignment="Center"/>
       <PasswordBox x:Name="PublishTokenBox" Width="150" Margin="6,0,12,0" ToolTip="Optional separate token with write:packages, used only by Publish. Blank = use the token on the left."/>
-      <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load repos" Padding="12,2" Click="Load_Click"/>
+      <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load repos" Padding="12,2" Command="{Binding LoadCommand}"/>
       <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
-      <ComboBox x:Name="ThemeBox" Width="90"/>
-      <CheckBox x:Name="DryRunBox" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="ShowGraphBox" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the commit graph (on the right)" VerticalAlignment="Center" Margin="24,0,0,0" Click="GraphOption_Click"/>
-      <CheckBox x:Name="GraphBottomBox" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the commit graph under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0" Click="GraphOption_Click"/>
+      <ComboBox x:Name="ThemeBox" Width="90" SelectedItem="{Binding Theme}"/>
+      <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
+      <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the commit graph (on the right)" VerticalAlignment="Center" Margin="24,0,0,0"/>
+      <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the commit graph under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0"/>
     </WrapPanel>
     <DockPanel Grid.Row="1" Margin="0,0,0,8">
       <TextBlock Text="{DynamicResource TxtFolder}" VerticalAlignment="Center"/>
-      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Click="Browse_Click"/>
-      <TextBox x:Name="FolderBox" Margin="6,0,6,0"/>
+      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Command="{Binding BrowseFolderCommand}"/>
+      <TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,6,0"/>
     </DockPanel>
     <DockPanel Grid.Row="2" Margin="0,0,0,8">
       <TextBlock Text="{DynamicResource TxtFeed}" VerticalAlignment="Center"/>
-      <CheckBox x:Name="IncludeNewBox" DockPanel.Dock="Right" Content="{DynamicResource TxtIncludeNew}" VerticalAlignment="Center" Margin="12,0,0,0"
-                ToolTip="Also allow Pack for libraries that have never been packed into the feed" Click="IncludeNew_Click"/>
-      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Click="BrowseFeed_Click"/>
-      <TextBox x:Name="FeedBox" Margin="6,0,6,0" LostFocus="Feed_LostFocus"/>
+      <CheckBox x:Name="IncludeNewBox" IsChecked="{Binding IncludeNew}" DockPanel.Dock="Right" Content="{DynamicResource TxtIncludeNew}" VerticalAlignment="Center" Margin="12,0,0,0"
+                ToolTip="Also allow Pack for libraries that have never been packed into the feed"/>
+      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Command="{Binding BrowseFeedCommand}"/>
+      <TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,6,0"/>
     </DockPanel>
     <Grid Grid.Row="4" x:Name="Body">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
-    <DataGrid x:Name="Grid" RowHeight="28" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+    <DataGrid x:Name="Grid" RowHeight="28" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
       <DataGrid.ContextMenu>
         <ContextMenu>
-          <MenuItem Header="Check selected repos against the remote" Click="MenuCheck_Click"/>
-          <MenuItem Header="Rescan packages (Pack)" Click="MenuRescan_Click"/>
-          <MenuItem Header="Copy status details" Click="MenuCopy_Click"/>
+          <MenuItem Header="Check selected repos against the remote" Command="{Binding CheckSelectedCommand}"/>
+          <MenuItem Header="Rescan packages (Pack)" Command="{Binding RescanSelectedCommand}"/>
+          <MenuItem Header="Copy status details" Command="{Binding CopyDetailsCommand}"/>
         </ContextMenu>
       </DataGrid.ContextMenu>
       <DataGrid.Columns>
@@ -103,7 +103,7 @@
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
         <DataGridTemplateColumn Header="" Width="80">
           <DataGridTemplateColumn.CellTemplate>
-            <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtUpdate}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource BtnPad}" Margin="2" Click="RowUpdate_Click"/></DataTemplate>
+            <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtUpdate}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource BtnPad}" Margin="2" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridTemplateColumn Header="" Width="90">
@@ -111,7 +111,7 @@
             <DataTemplate>
               <Grid>
                 <Button Style="{StaticResource RowButton}" Content="{Binding PackText}" IsEnabled="{Binding PackEnabled}" ToolTip="{Binding PackTip}"
-                        Padding="{DynamicResource BtnPad}" Margin="2" Click="RowPack_Click"/>
+                        Padding="{DynamicResource BtnPad}" Margin="2" Command="{Binding DataContext.PackRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
                 <!-- loading sign while scanning or packing: the button stays disabled -->
                 <ProgressBar IsIndeterminate="True" Height="3" MaxWidth="80" VerticalAlignment="Bottom" Margin="6,0,6,4"
                              IsHitTestVisible="False" Visibility="{Binding PackBusy, Converter={StaticResource B2V}}"/>
@@ -125,7 +125,7 @@
               <!-- split button: Open runs the default solution; the arrow (several solutions only) lists them all -->
               <StackPanel Orientation="Horizontal">
                 <Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtOpen}" IsEnabled="{Binding OpenEnabled}" ToolTip="{Binding OpenTip}"
-                        Padding="{DynamicResource BtnPad}" Margin="2,2,0,2" Click="RowOpen_Click"/>
+                        Padding="{DynamicResource BtnPad}" Margin="2,2,0,2" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
                 <Button Style="{StaticResource RowButton}" Content="▾" Padding="4,0" Margin="0,2,2,2" ToolTip="Choose a solution"
                         Visibility="{Binding HasManySolutions, Converter={StaticResource B2V}}" Click="RowOpenMenu_Click"/>
               </StackPanel>
@@ -136,7 +136,7 @@
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtPublish}" IsEnabled="{Binding PublishEnabled}"
                                   ToolTip="Publish the latest feed version of this repo's packages to GitHub Packages (token needs write:packages)"
-                                  Padding="{DynamicResource BtnPad}" Margin="2" Click="RowPublish_Click"/></DataTemplate>
+                                  Padding="{DynamicResource BtnPad}" Margin="2" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private}" IsReadOnly="True"/>
@@ -171,19 +171,19 @@
     </DataGrid>
     <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns"/>
     <DockPanel x:Name="GraphPanel" Grid.Column="2">
-      <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,0,0,4" Foreground="Gray" Text="Select a repo to see its branches"/>
+      <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,0,0,4" Foreground="Gray" Text="{Binding GraphInfo}"/>
       <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
         <bk:BranchGraphView x:Name="Graph" RowHeight="24"/>
       </ScrollViewer>
     </DockPanel>
     </Grid>
     <WrapPanel Grid.Row="3" Margin="0,0,0,8">
-      <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Click="SelectAll_Click"/>
-      <Button Content="{DynamicResource TxtSelectNone}" ToolTip="Select none" Padding="{DynamicResource TopPad}" Margin="6,0" Click="SelectNone_Click"/>
-      <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Click="Check_Click"/>
-      <Button x:Name="UpdateBtn" Content="{DynamicResource TxtPull}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource TopPad}" Click="Update_Click"/>
-      <TextBlock x:Name="CheckText" Margin="16,0,0,0" VerticalAlignment="Center"/>
-      <TextBlock x:Name="SavedText" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>
+      <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Command="{Binding SelectAllCommand}"/>
+      <Button Content="{DynamicResource TxtSelectNone}" ToolTip="Select none" Padding="{DynamicResource TopPad}" Margin="6,0" Command="{Binding SelectNoneCommand}"/>
+      <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Command="{Binding CheckCommand}"/>
+      <Button x:Name="UpdateBtn" Content="{DynamicResource TxtPull}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource TopPad}" Command="{Binding UpdateCommand}"/>
+      <TextBlock x:Name="CheckText" Text="{Binding CheckText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+      <TextBlock x:Name="SavedText" Text="{Binding SavedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>
     </WrapPanel>
   </Grid>
 </Window>

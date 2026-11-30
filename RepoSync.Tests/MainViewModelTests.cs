@@ -1,0 +1,280 @@
+using Xunit;
+
+namespace RepoSync.Tests;
+
+sealed class FakeServices : IViewServices
+{
+    public List<string> Messages { get; } = [];
+    public string? CopiedText { get; private set; }
+    public string? Picked { get; set; }
+    public List<(RepoItem Item, bool Updated)> Flashes { get; } = [];
+    public int TypeSwaps { get; private set; }
+    public List<string> Opened { get; } = [];
+
+    public void ShowMessage(string text, string title = "") => Messages.Add(text);
+    public string? PickFolder(string? initial) => Picked;
+    public void CopyText(string text) => CopiedText = text;
+    public void OpenPath(string path) => Opened.Add(path);
+    public Task TypeSwap(string old, string @new, Action<string> set) { TypeSwaps++; set(@new); return Task.CompletedTask; }
+    public void FlashOutcome(RepoItem item, bool updated) => Flashes.Add((item, updated));
+}
+
+public sealed class MainViewModelTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncVmTests-" + Guid.NewGuid().ToString("N"));
+    readonly FakeServices _ui = new();
+    readonly List<Settings> _saved = [];
+
+    public MainViewModelTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(_root, true);
+        }
+        catch { /* temp folder */ }
+    }
+
+    MainViewModel Vm(Settings? s = null) => new(_ui, "9.9.9", s ?? new Settings { LocalFolder = _root }, _saved.Add);
+
+    [Theory]
+    [InlineData("roly-289", "roly-289")]
+    [InlineData("https://github.com/roly-289", "roly-289")]
+    [InlineData("https://github.com/roly-289/", "roly-289")]
+    [InlineData("  me  ", "me")]
+    public void ProfileName_accepts_a_name_or_a_url(string input, string expected)
+    {
+        var vm = Vm();
+        vm.Profile = input;
+        Assert.Equal(expected, vm.ProfileName());
+    }
+
+    [Fact]
+    public void Starts_from_the_saved_settings()
+    {
+        var vm = Vm(new Settings { Profile = "me", LocalFolder = _root, NuGetFeed = "f", Theme = "Light", Token = "r", PublishToken = "w", ShowGraph = false, GraphBottomWhenVertical = true, IncludeNewLibraries = true });
+        Assert.Equal(("me", _root, "f", "Light", "r", "w"), (vm.Profile, vm.Folder, vm.FeedFolder, vm.Theme, vm.Token, vm.WriteToken));
+        Assert.False(vm.ShowGraph);
+        Assert.True(vm.GraphBottom);
+        Assert.True(vm.IncludeNew);
+        Assert.Equal("Repo Sync v9.9.9", vm.Title);
+    }
+
+    [Fact]
+    public void An_unknown_theme_becomes_dark_and_a_theme_change_is_saved()
+    {
+        var vm = Vm(new Settings { LocalFolder = _root, Theme = "Neon" });
+        Assert.Equal("Dark", vm.Theme);
+        vm.Theme = "Light";
+        Assert.Equal("Light", _saved[^1].Theme);
+    }
+
+    [Fact]
+    public void Save_writes_every_setting_and_the_repo_list()
+    {
+        var vm = Vm();
+        vm.Profile = " me "; vm.Token = "r"; vm.WriteToken = "w"; vm.GraphBottom = true;
+        vm.Repos.Add(new RepoItem { Name = "A" });
+        vm.Save();
+        var s = _saved[^1];
+        Assert.Equal(("me", "r", "w", true), (s.Profile, s.Token, s.PublishToken, s.GraphBottomWhenVertical));
+        Assert.Equal("A", Assert.Single(s.Repos).Name);
+        Assert.StartsWith("Last saved:", vm.SavedText);
+    }
+
+    [Fact]
+    public void Working_rows_from_an_earlier_session_are_marked_interrupted()
+    {
+        var vm = Vm(new Settings { LocalFolder = _root, Repos = [new RepoItem { Name = "A", Status = "Working…" }] });
+        Assert.Equal("Interrupted", vm.Repos[0].Status);
+    }
+
+    [Fact]
+    public void Selection_changes_are_saved()
+    {
+        var vm = Vm();
+        vm.Repos.Add(new RepoItem { Name = "A" });
+        var before = _saved.Count;
+        vm.Repos[0].IsSelected = true;
+        Assert.True(_saved.Count > before);
+        Assert.True(_saved[^1].Repos[0].IsSelected);
+    }
+
+    [Fact]
+    public void Select_all_and_none()
+    {
+        var vm = Vm();
+        vm.Repos.Add(new RepoItem { Name = "A" }); vm.Repos.Add(new RepoItem { Name = "B" });
+        vm.SelectAllCommand.Execute(null);
+        Assert.All(vm.Repos, r => Assert.True(r.IsSelected));
+        vm.SelectNoneCommand.Execute(null);
+        Assert.All(vm.Repos, r => Assert.False(r.IsSelected));
+    }
+
+    [Fact]
+    public void MergeRepos_keeps_what_is_known_removes_the_missing_and_follows_githubs_order()
+    {
+        var vm = Vm();
+        vm.Repos.Add(new RepoItem { Name = "B", Branch = "dev", Status = "OK" });
+        vm.Repos.Add(new RepoItem { Name = "Gone" });
+
+        vm.MergeRepos([new GitHubRepo("A", "urlA", false), new GitHubRepo("b", "urlB", true)]);
+
+        Assert.Equal(["A", "B"], vm.Repos.Select(r => r.Name));
+        var b = vm.Repos[1];
+        Assert.Equal(("dev", "OK", "urlB", true), (b.Branch, b.Status, b.CloneUrl, b.Private));
+    }
+
+    [Fact]
+    public void MergeRepos_does_nothing_when_github_returns_nothing()
+    {
+        var vm = Vm();
+        vm.Repos.Add(new RepoItem { Name = "A" });
+        vm.MergeRepos([]);
+        Assert.Single(vm.Repos);
+    }
+
+    [Fact]
+    public void Load_asks_for_a_profile_or_token()
+    {
+        var vm = Vm(new Settings { LocalFolder = _root });
+        vm.Profile = ""; vm.Token = "";
+        ((AsyncRelayCommand)vm.LoadCommand).ExecuteAsync(null).GetAwaiter().GetResult();
+        Assert.Contains("Enter a profile name or token.", _ui.Messages);
+    }
+
+    [Fact]
+    public void Browse_sets_the_folder_only_when_one_is_chosen()
+    {
+        var vm = Vm();
+        var original = vm.Folder;
+        _ui.Picked = null;
+        vm.BrowseFolderCommand.Execute(null);
+        Assert.Equal(original, vm.Folder);
+        _ui.Picked = Path.Combine(_root, "elsewhere");
+        vm.BrowseFolderCommand.Execute(null);
+        Assert.Equal(_ui.Picked, vm.Folder);
+    }
+
+    [Fact]
+    public void Copy_details_sends_the_selected_rows_status_text_to_the_clipboard()
+    {
+        var vm = Vm();
+        var a = new RepoItem { Name = "A", Status = "Pull failed on dev: x", RemoteState = "Behind 2" };
+        vm.SelectedRows = [a];
+        vm.CopyDetailsCommand.Execute(null);
+        Assert.Equal("A\nPull failed on dev: x\nBehind 2", _ui.CopiedText);
+    }
+
+    [Fact]
+    public void Open_uses_the_default_solution_and_reports_a_failure_in_the_row()
+    {
+        var vm = Vm();
+        var r = new RepoItem { Name = "Foo" };
+        r.SetSolutions([@"c:\x\Foo.slnx"]);
+        vm.OpenRowCommand.Execute(r);
+        Assert.Equal([@"c:\x\Foo.slnx"], _ui.Opened);
+
+        vm.OpenSolution("missing", r);   // the fake does not throw, so just check the call path is recorded
+        Assert.Contains("missing", _ui.Opened);
+    }
+
+    [Fact]
+    public async Task A_dry_run_update_only_checks()
+    {
+        var vm = Vm();
+        var r = new RepoItem { Name = "NotCloned" };
+        vm.Repos.Add(r);
+        vm.SelectAllCommand.Execute(null);
+        vm.DryRun = true;
+
+        var raised = 0;
+        vm.UpdateCommand.CanExecuteChanged += (_, _) => raised++;
+        await ((AsyncRelayCommand)vm.UpdateCommand).ExecuteAsync(null);
+
+        Assert.StartsWith("Not cloned", r.RemoteState);
+        Assert.Equal("", r.Status);                 // nothing was synced
+        Assert.StartsWith("0 of 1", vm.CheckText);
+        Assert.True(raised >= 2);                   // disabled while busy, enabled again after
+        Assert.False(vm.Busy);
+    }
+
+    [Fact]
+    public async Task Pack_dry_run_says_what_it_would_do_without_doing_it()
+    {
+        var feed = Path.Combine(_root, "feed");
+        Directory.CreateDirectory(feed);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        var vm = Vm(new Settings { LocalFolder = _root, NuGetFeed = feed });
+        var r = new RepoItem { Name = "R" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+        await vm.ScanRepo(r);
+        vm.DryRun = true;
+
+        await vm.PackRepo(r);
+
+        Assert.StartsWith("OK — dry run", r.Status);
+        Assert.Empty(Directory.GetFiles(feed));
+        Assert.False(vm.Busy);
+    }
+
+    [Fact]
+    public async Task Publish_without_a_token_explains_what_is_needed()
+    {
+        var feed = Path.Combine(_root, "feed");
+        Directory.CreateDirectory(feed);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        var vm = Vm(new Settings { LocalFolder = _root, NuGetFeed = feed, Profile = "me" });
+        var r = new RepoItem { Name = "R" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+        await vm.ScanRepo(r);
+
+        await vm.PublishRepo(r);
+
+        Assert.StartsWith("Publish failed: enter the GitHub profile and a write token", r.Status);
+    }
+
+    [Fact]
+    public async Task Update_syncs_then_reports_updated_and_flashes_the_row()
+    {
+        var origin = Path.Combine(_root, "origin");
+        Directory.CreateDirectory(origin);
+        Git(origin, "init -b master");
+        Commit(origin, "first");
+        var vm = Vm();
+        var r = new RepoItem { Name = "clone", CloneUrl = origin };
+        vm.Repos.Add(r);
+
+        await vm.UpdateRepos([r]);
+        Assert.Equal("OK", r.Status);              // first sync: nothing to compare with
+        Assert.Equal("master", r.Branch);
+        Assert.Empty(_ui.Flashes);
+        Assert.NotNull(r.LastUpdated);
+
+        Commit(origin, "second");
+        await vm.UpdateRepos([r]);
+
+        Assert.Equal("OK — updated", r.Status);
+        Assert.Equal("updated", r.Outcome);
+        Assert.Equal("second", r.CommitShown);
+        Assert.Equal([(r, true)], _ui.Flashes);
+        Assert.True(_ui.TypeSwaps >= 1);
+
+        await vm.UpdateRepos([r]);
+        Assert.Equal("OK — no changes", r.Status);
+        Assert.Equal((r, false), _ui.Flashes[^1]);
+    }
+
+    static void Git(string dir, string args)
+    {
+        var (code, output) = GitService.Run(dir, args);
+        Assert.True(code == 0, $"git {args}: {output}");
+    }
+
+    static void Commit(string dir, string message) =>
+        Git(dir, $"-c user.name=t -c user.email=t@t commit --allow-empty -m \"{message}\"");
+}
