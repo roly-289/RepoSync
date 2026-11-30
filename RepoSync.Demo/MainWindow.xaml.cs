@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         ThemeBox.ItemsSource = new[] { "System", "Light", "Dark" };
         ThemeBox.SelectedItem = st.Theme is "System" or "Light" ? st.Theme : "Dark";
         ApplyTheme();
+        InstallGridTheme();
         ShowGraphBox.IsChecked = st.ShowGraph;
         GraphBottomBox.IsChecked = st.GraphBottomWhenVertical;
         Body.SizeChanged += (_, _) => UpdateTableCap();
@@ -126,23 +127,30 @@ public partial class MainWindow : Window
         }
     }
 
-    void Update_Click(object s, RoutedEventArgs e) => _ = UpdateRepos(_repos.Where(r => r.IsSelected).ToList());
+    bool DryRun => DryRunBox.IsChecked == true;
+
+    // A dry run never changes anything: "update" just checks the remote.
+    Task UpdateOrCheck(List<RepoItem> list) => DryRun ? CheckRepos(list) : UpdateRepos(list);
+
+    void Update_Click(object s, RoutedEventArgs e) => _ = UpdateOrCheck(_repos.Where(r => r.IsSelected).ToList());
 
     void RowUpdate_Click(object s, RoutedEventArgs e)
     {
-        if (((FrameworkElement)s).DataContext is RepoItem r) _ = UpdateRepos([r]);
+        if (((FrameworkElement)s).DataContext is RepoItem r) _ = UpdateOrCheck([r]);
     }
 
-    async void Check_Click(object s, RoutedEventArgs e)
+    void Check_Click(object s, RoutedEventArgs e) => _ = CheckRepos(_repos.ToList());
+
+    async Task CheckRepos(List<RepoItem> list)
     {
         var root = FolderBox.Text.Trim();
-        if (_busy || _repos.Count == 0 || root == "") return;
+        if (_busy || list.Count == 0 || root == "") return;
         _busy = true;
         GitService.User = ProfileName();
         CheckBtn.IsEnabled = UpdateBtn.IsEnabled = false;
-        foreach (var r in _repos) r.RemoteState = "Checking…";
+        foreach (var r in list) r.RemoteState = "Checking…";
         var gate = new SemaphoreSlim(4); // a few fetches at a time
-        await Task.WhenAll(_repos.ToList().Select(async r =>
+        await Task.WhenAll(list.Select(async r =>
         {
             await gate.WaitAsync();
             try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); }

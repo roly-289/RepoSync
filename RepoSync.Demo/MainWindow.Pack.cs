@@ -97,6 +97,13 @@ public partial class MainWindow
     async Task PackRepo(RepoItem r)
     {
         if (_busy || r.Pack is not (PackPhase.Ready or PackPhase.None) || _feedPath == "" || _feed == null) return;
+        if (DryRun) // list what would happen, change nothing
+        {
+            r.Status = r.Pack == PackPhase.Ready
+                ? "OK — dry run, would add to feed: " + string.Join(", ", r.PackCandidates.Select(c => $"{c.Id} {c.Version}"))
+                : "OK — dry run, nothing is ahead of the feed (a first package would be made for libraries not yet in it)";
+            return;
+        }
         _busy = true;
         UpdateBtn.IsEnabled = CheckBtn.IsEnabled = false; // the table stays enabled (see UpdateRepos)
         var candidates = r.PackCandidates.ToList();

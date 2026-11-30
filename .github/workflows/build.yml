@@ -1,0 +1,22 @@
+name: build
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # UIKit and BranchKit are private packages on GitHub Packages. Add a repository secret PACKAGES_TOKEN: a classic
+      # personal access token with read:packages. The source is added here, not in the repo, so a local restore is untouched.
+      - name: Add the GitHub Packages source
+        run: >
+          dotnet nuget add source https://nuget.pkg.github.com/roly-289/index.json
+          --name github --username roly-289 --password "${{ secrets.PACKAGES_TOKEN }}" --store-password-in-clear-text
+      - run: dotnet build RepoSync.slnx -c Release
+      - run: dotnet test RepoSync.Tests/RepoSync.Tests.csproj -c Release --no-build

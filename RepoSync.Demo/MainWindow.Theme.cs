@@ -1,63 +1,42 @@
 using System.Windows;
 using System.Windows.Media;
-using Microsoft.Win32;
+using UIKit.Controls;
 
 namespace RepoSync;
 
 public partial class MainWindow
 {
-    // ---- Theme: System / Light / Dark (WPF's built-in Fluent theme) ---------------------------------------
+    // ---- Theme: System / Light / Dark, from UIKit.Controls (AppTheme, ThemePalette) --------------------------
 
     void ApplyTheme()
     {
-        var choice = ThemeBox.SelectedItem as string ?? "Dark";
-        Application.Current.ThemeMode = choice switch
-        {
-            "Light" => ThemeMode.Light,
-            "System" => ThemeMode.System,
-            _ => ThemeMode.Dark,
-        };
+        var dark = AppTheme.Apply(ThemeBox.SelectedItem as string);
 
-        // Controls and the title bar follow ThemeMode. The commit graph is drawn by BranchKit, so set its colours here.
-        var dark = choice == "Dark" || (choice == "System" && SystemUsesDarkMode());
+        // Controls and the title bar follow the theme. The commit graph is drawn by BranchKit, so set its colours here.
         Graph.Background = new SolidColorBrush(dark ? Color.FromRgb(0x1E, 0x1E, 0x1E) : Colors.White);
         Graph.Foreground = new SolidColorBrush(dark ? Color.FromRgb(0xE6, 0xE6, 0xE6) : Colors.Black);
-        ApplyPalette(dark);
+
+        // Grid, selected-row and row-button brushes (DynamicResources; the defaults come from GridTheme.xaml).
+        ThemePalette.Apply(Resources, dark);
     }
 
-    // Selected-row and row-button colours (the brushes are DynamicResources in MainWindow.xaml).
-    void ApplyPalette(bool dark)
+    // Faint tint left in the Status and Message cells after an update: green = updated, grey-blue = no changes.
+    void InstallGridTheme()
     {
-        static SolidColorBrush B(string hex)
+        GridTheme.Install(Grid);
+        var tinted = GridTheme.CreateCellStyle(Grid, style =>
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            brush.Freeze();
-            return brush;
+            style.Triggers.Add(Tint("updated", Color.FromArgb(0x40, 0x90, 0xEE, 0x90)));
+            style.Triggers.Add(Tint("unchanged", Color.FromArgb(0x40, 0xB0, 0xC4, 0xDE)));
+        });
+        foreach (var col in Grid.Columns.Where(c => c.Header as string is "Status" or "Message"))
+            col.CellStyle = tinted;
+
+        static System.Windows.DataTrigger Tint(string outcome, Color color)
+        {
+            var trigger = new System.Windows.DataTrigger { Binding = new System.Windows.Data.Binding("Outcome"), Value = outcome };
+            trigger.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Control.BackgroundProperty, new SolidColorBrush(color)));
+            return trigger;
         }
-
-        (string Key, string Dark, string Light)[] palette =
-        [
-            ("GridBackground",                "#1E2124", "#FFFFFF"),
-            ("GridForeground",                "#F0F0F0", "#1A1A1A"),
-            ("RowSelectedBackground",         "#264F78", "#CCE4F7"),
-            ("RowSelectedForeground",         "#FFFFFF", "#000000"),
-            ("RowButtonBackground",           "#3A3F44", "#F3F3F3"),
-            ("RowButtonBorder",               "#6B737B", "#9A9A9A"),
-            ("RowButtonForeground",           "#F0F0F0", "#1A1A1A"),
-            ("RowButtonHoverBackground",      "#566069", "#DDE8F5"),
-            ("RowButtonHoverBorder",          "#9CC2FF", "#2F7BD6"),
-            ("RowButtonPressedBackground",    "#2B2F33", "#C5D6EA"),
-            ("RowButtonDisabledBackground",   "#2A2D30", "#EDEDED"),
-            ("RowButtonDisabledBorder",       "#3C4044", "#D6D6D6"),
-            ("RowButtonDisabledForeground",   "#7C8288", "#A3A3A3"),
-        ];
-        foreach (var (key, d, l) in palette)
-            Resources[key] = B(dark ? d : l);
-    }
-
-    static bool SystemUsesDarkMode()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        return key?.GetValue("AppsUseLightTheme") is 0;
     }
 }

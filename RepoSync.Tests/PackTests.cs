@@ -1,0 +1,131 @@
+using System.IO.Compression;
+using NuGet.Versioning;
+using NuGetCollector;
+using Xunit;
+
+namespace RepoSync.Tests;
+
+/// <summary>Feed loading, the scan (built packages in bin and projects), collecting and publish planning, on fake .nupkg files.</summary>
+public sealed class PackTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncPackTests-" + Guid.NewGuid().ToString("N"));
+    string Feed => Path.Combine(_root, "feed");
+    string Repo => Path.Combine(_root, "repo");
+
+    public PackTests()
+    {
+        Directory.CreateDirectory(Feed);
+        Directory.CreateDirectory(Path.Combine(Repo, "Lib", "bin", "Release"));
+    }
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    static string Nupkg(string folder, string id, string version)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"{id}.{version}.nupkg");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        var entry = zip.CreateEntry($"{id}.nuspec");
+        using var w = new StreamWriter(entry.Open());
+        w.Write($"<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>{id}</id><version>{version}</version></metadata></package>");
+        return path;
+    }
+
+    string Bin(string id, string version) => Nupkg(Path.Combine(Repo, "Lib", "bin", "Release"), id, version);
+
+    [Fact]
+    public async Task LoadFeed_keeps_the_highest_version_of_each_package()
+    {
+        Nupkg(Feed, "A", "1.0.0"); Nupkg(Feed, "A", "1.2.0"); Nupkg(Feed, "A", "1.10.0"); Nupkg(Feed, "B", "2.0.0");
+        var feed = await PackageCollector.LoadFeedAsync(Feed);
+        Assert.Equal(NuGetVersion.Parse("1.10.0"), feed["A"]);
+        Assert.Equal(NuGetVersion.Parse("2.0.0"), feed["b"]); // ids are case-insensitive
+    }
+
+    [Fact]
+    public async Task Scan_finds_a_built_package_newer_than_the_feed()
+    {
+        Nupkg(Feed, "A", "1.0.0");
+        var path = Bin("A", "1.0.1");
+        var feed = await PackageCollector.LoadFeedAsync(Feed);
+
+        var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, feed, includeNewProjects: false);
+
+        var c = Assert.Single(scan.Candidates);
+        Assert.Equal(("A", "1.0.1", "1.0.0"), (c.Id, c.Version, c.ExistingVersion));
+        Assert.Equal(path, c.PackagePath);
+    }
+
+    [Fact]
+    public async Task Scan_ignores_a_built_package_the_feed_already_has()
+    {
+        Nupkg(Feed, "A", "1.0.1");
+        Bin("A", "1.0.1");
+        var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, await PackageCollector.LoadFeedAsync(Feed), false);
+        Assert.Empty(scan.Candidates);
+    }
+
+    [Fact]
+    public async Task A_package_not_in_the_feed_needs_include_new()
+    {
+        Nupkg(Feed, "Other", "1.0.0");
+        Bin("Fresh", "1.0.0");
+        var feed = await PackageCollector.LoadFeedAsync(Feed);
+
+        Assert.Empty((await PackageCollector.ScanRepoAsync(Repo, Feed, feed, includeNewProjects: false)).Candidates);
+        var c = Assert.Single((await PackageCollector.ScanRepoAsync(Repo, Feed, feed, includeNewProjects: true)).Candidates);
+        Assert.Equal("(none)", c.ExistingVersion);
+    }
+
+    [Fact]
+    public async Task Pack_collects_a_built_package_into_the_feed()
+    {
+        Nupkg(Feed, "A", "1.0.0");
+        var built = Bin("A", "1.0.1");
+        var feed = await PackageCollector.LoadFeedAsync(Feed);
+        var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, feed, false);
+
+        var results = await PackageCollector.PackAsync(scan.Candidates, Feed);
+
+        Assert.Equal("Collected", Assert.Single(results).Status);
+        Assert.True(File.Exists(Path.Combine(Feed, "A.1.0.1.nupkg")));
+        Assert.False(File.Exists(built));
+        Assert.Equal(NuGetVersion.Parse("1.0.1"), (await PackageCollector.LoadFeedAsync(Feed))["A"]);
+    }
+
+    [Fact]
+    public async Task Collecting_a_package_that_is_already_in_the_feed_fails_without_overwriting()
+    {
+        Nupkg(Feed, "A", "1.0.1");
+        var built = Bin("A", "1.0.1");
+        var results = await PackageCollector.PackAsync([new PackCandidate("A", "1.0.1", "1.0.0", built, built)], Feed);
+        Assert.StartsWith("Failed", Assert.Single(results).Status);
+    }
+
+    [Fact]
+    public void Publish_config_reads_the_token_from_an_environment_variable()
+    {
+        var config = PackageCollector.NuGetConfig("me", "TOKEN_VAR");
+        Assert.Contains("https://nuget.pkg.github.com/me/index.json", config);
+        Assert.Contains("%TOKEN_VAR%", config);
+    }
+
+    [Fact]
+    public async Task Publish_dry_run_lists_the_latest_version_without_pushing()
+    {
+        Nupkg(Feed, "A", "1.0.0"); Nupkg(Feed, "A", "1.1.0"); Nupkg(Feed, "Skip", "9.0.0");
+        var results = await PackageCollector.PublishAsync(["A"], Feed, "owner", "t", dryRun: true);
+        var r = Assert.Single(results);
+        Assert.Equal(("A", "1.1.0", "Would publish"), (r.Id, r.Version, r.Status));
+    }
+
+    [Fact]
+    public async Task Publish_reports_ids_that_are_not_in_the_feed()
+    {
+        Nupkg(Feed, "Other", "1.0.0");
+        var results = await PackageCollector.PublishAsync(["Missing"], Feed, "owner", "token-123");
+        var r = Assert.Single(results);
+        Assert.StartsWith("Failed: not in the feed", r.Status);
+        Assert.DoesNotContain("token-123", r.Status);
+    }
+}

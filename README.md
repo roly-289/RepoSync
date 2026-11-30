@@ -55,12 +55,41 @@ Set a **NuGet feed** folder. A repo's **Pack** button is enabled when it contain
 shows how many, and its tooltip lists them. A moving bar shows while the repo is scanned or packed. Tick
 **Include libraries not yet in feed** to also allow libraries that have never been packed.
 
+Packages already built into a project's `bin` folder and newer than the feed are collected as they are (moved into
+the feed, no rebuild). A library project whose package is already built is collected rather than repacked.
+
+Pack stays enabled when nothing is ahead of the feed: clicking it then packs libraries that have never been packed
+(the first package).
+
 Clicking **Pack** runs `dotnet pack -c Release` for each project and moves the `.nupkg` into the feed.
+
+### Publish
+
+**Publish** pushes the newest feed version of each package from the repo's library projects to the GitHub Packages NuGet
+registry of the profile (`https://nuget.pkg.github.com/<profile>/index.json`). Versions GitHub already has are skipped.
+Put a **write token** (classic, `write:packages`) in the *Write token* box; if it is empty the main token is used.
+The token is read by `dotnet` from an environment variable through a temporary NuGet.config, so it never appears on a
+command line. Add `<RepositoryUrl>` to the projects to link each package to its repo.
+
+### Dry run
+
+Tick **Dry run** and Update only checks the remote, while Pack and Publish only say what they would do.
+
+### Right-click menu
+
+On the table: check the selected repos against the remote, rescan their packages, or copy their full status text.
+
+### Vertical mode
+
+When the window is taller than it is wide the layout switches itself: text wraps, buttons and headers become symbols, the
+font shrinks. **Show graph** hides the commit graph, and **Graph at bottom when vertical** moves it under the table
+(it takes the space the table doesn't need).
 
 ## Theme
 
 The **Theme** box at the top chooses System, Light or Dark. It uses WPF's built-in Fluent theme and is remembered.
-Dark is the default.
+Dark is the default. The theme, the grid and row-button colours and styles, and the cell animations come from the
+[UIKit](https://github.com/roly-289/UIKit) packages (`AppTheme`, `ThemePalette`, `GridTheme`, `GridAnimations`).
 
 ## Settings
 
@@ -70,7 +99,7 @@ machine or account.
 
 ### Token permissions
 
-The token is only used to list repos. A fine-grained token needs **Metadata: Read-only**, with the right *Resource
+The token is used to list repos. (Publish uses the separate write token, if you set one.) A fine-grained token needs **Metadata: Read-only**, with the right *Resource
 owner* (an organisation for org repos) and access to the repos you want. Cloning and pulling use your git login.
 
 ### Which account does git use?
@@ -83,11 +112,21 @@ ask which of several signed-in GitHub accounts to use.
 | Folder | |
 |---|---|
 | `RepoSync.csproj` | The WPF app: windows and XAML only. `MainWindow*.cs` is split by feature: list and updates, graph, animation, pack, open. |
+| `RepoSync.Tests/` | Unit tests (see below). |
 | `RepoSync.Core/` | No UI. `Models/`: `RepoItem` (one table row) and `Settings`. `Services/`: `GitService` (runs git, sync, remote check), `GitHubClient` (repo listing), `CommitGraph` (builds the BranchKit tree). |
 | `NuGetCollector.Core/` | Scans for packages and projects and packs them. Shared by RepoSync and NuGetCollector. |
 | `NuGetCollector/` | A standalone app. It moves newer `.nupkg` files from a solutions folder into a feed, and can pack projects that are ahead of the feed. |
 
-The commit graph uses the [BranchKit](https://github.com/roly-289/undokit) NuGet package.
+The commit graph uses the [BranchKit](https://github.com/roly-289/undokit) NuGet package. Theming, grid styles, animations and
+token encryption (`Secrets`) use the [UIKit](https://github.com/roly-289/UIKit) packages (`UIKit.Controls` and `UIKit.Core`
+1.1.0). Pack UIKit into your NuGet feed (or publish it) before building RepoSync.
+
+## Tests and CI
+
+`dotnet test RepoSync.Tests/RepoSync.Tests.csproj` runs the unit tests: status and message logic, settings (tokens
+encrypted), git sync and remote check against throw-away local repositories (needs `git`), and the pack, collect and
+publish planning on fake `.nupkg` files. `.github/workflows/build.yml` builds and tests on every push; it needs a repository
+secret `PACKAGES_TOKEN` (a classic token with `read:packages`) to restore the private packages.
 
 ## Versioning
 

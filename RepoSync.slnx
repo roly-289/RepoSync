@@ -5,4 +5,5 @@
     <Project Path="RepoSync.Demo/RepoSync.Demo.csproj" />
   </Folder>
   <Project Path="NuGetCollector.Core/NuGetCollector.Core.csproj" />
+  <Project Path="RepoSync.Tests/RepoSync.Tests.csproj" />
 </Solution>

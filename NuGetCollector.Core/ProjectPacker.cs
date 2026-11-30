@@ -308,7 +308,11 @@ public static partial class PackageCollector
         }
     }
 
-    private static async Task<string> RunDotNetAsync(string projectPath, params string[] arguments)
+    private static Task<string> RunDotNetAsync(string projectPath, params string[] arguments) =>
+        RunDotNetAsync(projectPath, null, arguments);
+
+    private static async Task<string> RunDotNetAsync(
+        string projectPath, IReadOnlyDictionary<string, string>? environment, string[] arguments)
     {
         var startInfo = new ProcessStartInfo("dotnet")
         {
@@ -322,6 +326,8 @@ public static partial class PackageCollector
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         // Stops lingering build processes from holding the redirected output open.
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            startInfo.Environment[name] = value;
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
 

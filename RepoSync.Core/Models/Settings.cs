@@ -1,7 +1,6 @@
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using UIKit.Core;
 
 namespace RepoSync;
 
@@ -37,24 +36,8 @@ public class Settings
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Token
-    {
-        get
-        {
-            try { return ProtectedToken == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ProtectedToken), null, DataProtectionScope.CurrentUser)); }
-            catch { return ""; }
-        }
-        set => ProtectedToken = value == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
-    }
+    public string Token { get => Secrets.Unprotect(ProtectedToken); set => ProtectedToken = Secrets.Protect(value); }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public string PublishToken
-    {
-        get
-        {
-            try { return ProtectedPublishToken == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ProtectedPublishToken), null, DataProtectionScope.CurrentUser)); }
-            catch { return ""; }
-        }
-        set => ProtectedPublishToken = value == "" ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
-    }
+    public string PublishToken { get => Secrets.Unprotect(ProtectedPublishToken); set => ProtectedPublishToken = Secrets.Protect(value); }
 }

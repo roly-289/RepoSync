@@ -5,6 +5,11 @@
         xmlns:bk="clr-namespace:BranchKit;assembly=BranchKit"
         Title="Repo Sync" Icon="Assets/app.ico" Height="600" Width="900">
   <Window.Resources>
+   <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries>
+      <!-- default grid brushes and the RowButton style, from UIKit.Controls (see GridTheme) -->
+      <ResourceDictionary Source="pack://application:,,,/UIKit.Controls;component/Themes/GridTheme.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
     <BooleanToVisibilityConverter x:Key="B2V"/>
 
     <!-- Text and padding that the Vertical (compact) mode swaps for symbols; see MainWindow.Compact.cs. -->
@@ -24,6 +29,7 @@
     <sys:String x:Key="TxtFolder">Local folder:</sys:String>
     <sys:String x:Key="TxtShowGraph">Show graph</sys:String>
     <sys:String x:Key="TxtGraphBottom">Graph at bottom when vertical</sys:String>
+    <sys:String x:Key="TxtDryRun">Dry run</sys:String>
     <sys:String x:Key="TxtFeed">NuGet feed:</sys:String>
     <sys:String x:Key="TxtIncludeNew">Include libraries not yet in feed</sys:String>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
@@ -45,82 +51,8 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <!-- Colours that depend on the theme. These are the dark defaults; ApplyTheme (MainWindow.Theme.cs) replaces them. -->
-    <SolidColorBrush x:Key="GridBackground" Color="#1E2124"/>
-    <SolidColorBrush x:Key="GridForeground" Color="#F0F0F0"/>
-    <SolidColorBrush x:Key="RowSelectedBackground" Color="#264F78"/>
-    <SolidColorBrush x:Key="RowSelectedForeground" Color="White"/>
-    <SolidColorBrush x:Key="RowButtonBackground" Color="#3A3F44"/>
-    <SolidColorBrush x:Key="RowButtonBorder" Color="#6B737B"/>
-    <SolidColorBrush x:Key="RowButtonForeground" Color="#F0F0F0"/>
-    <SolidColorBrush x:Key="RowButtonHoverBackground" Color="#566069"/>
-    <SolidColorBrush x:Key="RowButtonHoverBorder" Color="#9CC2FF"/>
-    <SolidColorBrush x:Key="RowButtonPressedBackground" Color="#2B2F33"/>
-    <SolidColorBrush x:Key="RowButtonDisabledBackground" Color="#2A2D30"/>
-    <SolidColorBrush x:Key="RowButtonDisabledBorder" Color="#3C4044"/>
-    <SolidColorBrush x:Key="RowButtonDisabledForeground" Color="#7C8288"/>
 
-    <!-- The theme's own selected-row colours don't suit the dark theme, so the selection is set here. -->
-    <Style x:Key="ThemedRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-      <Setter Property="Background" Value="{DynamicResource GridBackground}"/>
-      <Setter Property="Foreground" Value="{DynamicResource GridForeground}"/>
-      <Style.Triggers>
-        <Trigger Property="IsSelected" Value="True">
-          <Setter Property="Background" Value="{DynamicResource RowSelectedBackground}"/>
-          <Setter Property="Foreground" Value="{DynamicResource RowSelectedForeground}"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="ThemedCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-      <Setter Property="Foreground" Value="{DynamicResource GridForeground}"/>
-      <Style.Triggers>
-        <Trigger Property="IsSelected" Value="True">
-          <Setter Property="Background" Value="Transparent"/>
-          <Setter Property="BorderBrush" Value="Transparent"/>
-          <Setter Property="Foreground" Value="{DynamicResource RowSelectedForeground}"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <!-- Buttons inside the table: explicit colours so they stay readable on selected rows, with visible hover/pressed states. -->
-    <Style x:Key="RowButton" TargetType="Button">
-      <Setter Property="Foreground" Value="{DynamicResource RowButtonForeground}"/>
-      <Setter Property="Background" Value="{DynamicResource RowButtonBackground}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource RowButtonBorder}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowButtonHoverBackground}"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource RowButtonHoverBorder}"/>
-              </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowButtonPressedBackground}"/>
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource RowButtonDisabledForeground}"/>
-                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource RowButtonDisabledBackground}"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource RowButtonDisabledBorder}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <!-- Faint tint after an update: green = updated, grey-blue = no changes -->
-    <Style x:Key="OutcomeCell" TargetType="DataGridCell" BasedOn="{StaticResource ThemedCell}">
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Outcome}" Value="updated"><Setter Property="Background" Value="#4090EE90"/></DataTrigger>
-        <DataTrigger Binding="{Binding Outcome}" Value="unchanged"><Setter Property="Background" Value="#40B0C4DE"/></DataTrigger>
-      </Style.Triggers>
-    </Style>
+     </ResourceDictionary>
   </Window.Resources>
   <Grid Margin="10">
     <Grid.RowDefinitions>
@@ -137,6 +69,7 @@
       <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load repos" Padding="12,2" Click="Load_Click"/>
       <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
       <ComboBox x:Name="ThemeBox" Width="90"/>
+      <CheckBox x:Name="DryRunBox" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="ShowGraphBox" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the commit graph (on the right)" VerticalAlignment="Center" Margin="24,0,0,0" Click="GraphOption_Click"/>
       <CheckBox x:Name="GraphBottomBox" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the commit graph under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0" Click="GraphOption_Click"/>
     </WrapPanel>
@@ -155,7 +88,14 @@
     <Grid Grid.Row="4" x:Name="Body">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
-    <DataGrid x:Name="Grid" RowHeight="28" Background="{DynamicResource GridBackground}" Foreground="{DynamicResource GridForeground}" RowStyle="{StaticResource ThemedRow}" CellStyle="{StaticResource ThemedCell}" SelectionChanged="Grid_SelectionChanged" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+    <DataGrid x:Name="Grid" RowHeight="28" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+      <DataGrid.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="Check selected repos against the remote" Click="MenuCheck_Click"/>
+          <MenuItem Header="Rescan packages (Pack)" Click="MenuRescan_Click"/>
+          <MenuItem Header="Copy status details" Click="MenuCopy_Click"/>
+        </ContextMenu>
+      </DataGrid.ContextMenu>
       <DataGrid.Columns>
         <DataGridCheckBoxColumn Header="Select" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
         <DataGridTextColumn Header="Repo" Binding="{Binding Name}" IsReadOnly="True" Width="250"/>
@@ -207,7 +147,7 @@
             </Style>
           </DataGridTextColumn.ElementStyle>
         </DataGridTextColumn>
-        <DataGridTemplateColumn Header="Status" SortMemberPath="StatusIcon" Width="60" CellStyle="{StaticResource OutcomeCell}">
+        <DataGridTemplateColumn Header="Status" SortMemberPath="StatusIcon" Width="60">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <TextBlock Text="{Binding StatusIcon}" ToolTip="{Binding Detail}" HorizontalAlignment="Center"
@@ -226,7 +166,7 @@
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <!-- a read-only TextBox so the message can be selected and copied -->
-        <DataGridTemplateColumn Header="Message" SortMemberPath="Message" Width="*" CellStyle="{StaticResource OutcomeCell}" CellTemplate="{StaticResource MsgWide}"/>
+        <DataGridTemplateColumn Header="Message" SortMemberPath="Message" Width="*" CellTemplate="{StaticResource MsgWide}"/>
       </DataGrid.Columns>
     </DataGrid>
     <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns"/>
