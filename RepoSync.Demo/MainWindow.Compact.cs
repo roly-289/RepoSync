@@ -10,23 +10,23 @@ public partial class MainWindow
     bool _compact;
     DataGridLength[]? _wideCols;
 
-    // Column order in MainWindow.xaml: Select, Repo, Branch, Last commit, Update, Pack, Open, Private, Last updated, Status, Message.
+    // Column order in MainWindow.xaml: Select, Repo, Branch, Last commit, Update, Pack, Open, Publish, Private, Last updated, Status, Message.
     static readonly (string Full, string Symbol)[] Heads =
     [
-        ("Select", "☑"), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""),
+        ("Select", "☑"), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""), ("", ""),
         ("Private", "🔒"), ("Last updated", "🕒"), ("Status", "✔"), ("Message", "✉"),
     ];
 
     static readonly DataGridLength[] NarrowCols =
     [
-        new(30), new(88), new(72), new(130), new(32), new(40), new(58), new(28), new(60), new(30),
+        new(30), new(88), new(72), new(130), new(32), new(40), new(58), new(32), new(28), new(60), new(30),
         new(1, DataGridLengthUnitType.Star),
     ];
 
     // (resource key, normal text, vertical-mode symbol)
     static readonly (string Key, string Wide, string Narrow)[] Texts =
     [
-        ("TxtUpdate", "Update", "⇩"), ("TxtOpen", "Open", "↗"),
+        ("TxtUpdate", "Update", "⇩"), ("TxtOpen", "Open", "↗"), ("TxtPublish", "Publish", "⇪"),
         ("TxtSelectAll", "Select all", "☑"), ("TxtSelectNone", "Select none", "☐"),
         ("TxtCheck", "Check for updates", "⟳"), ("TxtPull", "Pull latest & checkout latest branch", "⇩ Pull"),
         ("TxtLoad", "Load repos", "☁"), ("TxtBrowse", "Browse…", "…"),
@@ -60,7 +60,7 @@ public partial class MainWindow
             col.Header = on && sym != ""
                 ? new TextBlock { Text = sym, ToolTip = full, HorizontalAlignment = HorizontalAlignment.Center, FontFamily = new System.Windows.Media.FontFamily("Segoe UI Symbol") }
                 : full;
-            if (col is DataGridTextColumn tc && i != 8)
+            if (col is DataGridTextColumn tc && i != 9)
             {
                 if (on) tc.ElementStyle = (Style)FindResource("WrapText");
                 else tc.ClearValue(DataGridTextColumn.ElementStyleProperty);

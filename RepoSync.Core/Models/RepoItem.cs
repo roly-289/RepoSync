@@ -37,6 +37,9 @@ public class RepoItem : INotifyPropertyChanged
     [JsonIgnore] public IReadOnlyList<PackCandidate> PackCandidates => _candidates;
     [JsonIgnore] public PackPhase Pack => _pack;
     [JsonIgnore] public bool PackEnabled => _pack is PackPhase.Ready or PackPhase.None; // None: click to include libraries not yet in the feed
+    bool _publishBusy;
+    [JsonIgnore] public bool PublishBusy { get => _publishBusy; set { _publishBusy = value; Raise(nameof(PublishEnabled)); } }
+    [JsonIgnore] public bool PublishEnabled => !_publishBusy && _pack is not (PackPhase.Unknown or PackPhase.Packing);
     [JsonIgnore] public bool PackBusy => _pack is PackPhase.Scanning or PackPhase.Packing;
     /// <summary>Vertical mode shows symbols instead of words.</summary>
     public static bool Compact { get; set; }
@@ -58,7 +61,7 @@ public class RepoItem : INotifyPropertyChanged
         _pack = phase;
         _candidates = candidates ?? [];
         _packNote = note;
-        foreach (var n in new[] { nameof(Pack), nameof(PackEnabled), nameof(PackBusy), nameof(PackText), nameof(PackTip) })
+        foreach (var n in new[] { nameof(Pack), nameof(PackEnabled), nameof(PackBusy), nameof(PublishEnabled), nameof(PackText), nameof(PackTip) })
             Raise(n);
     }
 

@@ -10,6 +10,7 @@
     <!-- Text and padding that the Vertical (compact) mode swaps for symbols; see MainWindow.Compact.cs. -->
     <sys:String x:Key="TxtUpdate">Update</sys:String>
     <sys:String x:Key="TxtOpen">Open</sys:String>
+    <sys:String x:Key="TxtPublish">Publish</sys:String>
     <sys:String x:Key="TxtSelectAll">Select all</sys:String>
     <sys:String x:Key="TxtSelectNone">Select none</sys:String>
     <sys:String x:Key="TxtCheck">Check for updates</sys:String>
@@ -176,6 +177,13 @@
                         Visibility="{Binding HasManySolutions, Converter={StaticResource B2V}}" Click="RowOpenMenu_Click"/>
               </StackPanel>
             </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTemplateColumn Header="" Width="80">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtPublish}" IsEnabled="{Binding PublishEnabled}"
+                                  ToolTip="Publish the latest feed version of this repo's packages to GitHub Packages (token needs write:packages)"
+                                  Padding="{DynamicResource BtnPad}" Margin="2" Click="RowPublish_Click"/></DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private}" IsReadOnly="True"/>
