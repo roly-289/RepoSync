@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _writeToken = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun;
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag;
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -35,6 +35,8 @@ public sealed class MainViewModel : ObservableObject
     public string Theme { get => _theme; set { if (Set(ref _theme, AppThemeName(value))) Save(); } }
     public bool IncludeNew { get => _includeNew; set { if (Set(ref _includeNew, value)) { Save(); ScanAll(); } } }
     public bool ShowGraph { get => _showGraph; set { if (Set(ref _showGraph, value)) Save(); } }
+    /// <summary>After an update or a merge, tag any commit where the project version changed (see <see cref="GitRelease.AutoTag"/>).</summary>
+    public bool AutoTag { get => _autoTag; set { if (Set(ref _autoTag, value)) Save(); } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
     public bool DryRun { get => _dryRun; set => Set(ref _dryRun, value); }
@@ -82,6 +84,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand CopyDetailsCommand { get; }
     public ICommand MergeSelectedCommand { get; }
     public ICommand TagSelectedCommand { get; }
+    public ICommand AutoTagSelectedCommand { get; }
 
     readonly List<Action> _canExecuteRaisers = [];
 
@@ -122,6 +125,7 @@ public sealed class MainViewModel : ObservableObject
         _theme = AppThemeName(st.Theme);
         _includeNew = st.IncludeNewLibraries;
         _showGraph = st.ShowGraph;
+        _autoTag = st.AutoTag;
         _graphBottom = st.GraphBottomWhenVertical;
         _scanRoot = _folder;
         ShowSaved(st.LastSaved);
@@ -157,6 +161,7 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        AutoTagSelectedCommand = Async(_ => AutoTagRows(SelectedRows.ToList()), _ => !Busy);
         CopyDetailsCommand = Sync(_ =>
         {
             var text = string.Join("\n\n", SelectedRows.Select(r => $"{r.Name}\n{r.Detail}"));
@@ -188,7 +193,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, PublishToken = WriteToken, Repos = Repos.ToList(),
             };
             _save(st);
@@ -334,6 +339,7 @@ public sealed class MainViewModel : ObservableObject
                     r.Outcome = changed ? "updated" : "unchanged";
                     _ui.FlashOutcome(r, changed);
                 }
+                if (AutoTag && r.Status.StartsWith("OK")) await AutoTagOne(r, root, dry: false);
             }
         }
         finally
@@ -408,12 +414,35 @@ public sealed class MainViewModel : ObservableObject
         {
             var result = await Task.Run(() => GitRelease.Merge(root, r, branch));
             r.Status = result == "OK" ? $"OK — merged {branch} into {target}" : "Merge failed: " + result;
+            if (AutoTag && result == "OK") await AutoTagOne(r, root, dry: false);
             r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r));
         }
         catch (Exception ex) { r.Status = "Merge failed: " + ex.Message; }
         finally { Busy = false; Save(); }
         _ = ShowGraphAsync(SelectedRepo);
         _ = ScanRepo(r);
+    }
+
+    // Runs auto-tag for one row and adds what it did to the row's status (an error replaces it).
+    async Task AutoTagOne(RepoItem r, string root, bool dry)
+    {
+        var (tags, error) = await Task.Run(() => GitRelease.AutoTag(root, r, dry));
+        if (error != null && tags.Count == 0 && !error.Contains("failed")) { if (dry) r.Status = $"Auto-tag skipped: {error}"; return; } // e.g. not on the default branch
+        if (error != null) { r.Status = "Auto-tag failed: " + error; return; }
+        if (tags.Count == 0) { if (dry) r.Status = "OK — dry run, no version change to tag"; return; }
+        var list = string.Join(", ", tags);
+        r.Status = dry ? $"OK — dry run, would tag {list}" : $"{r.Status} · tagged {list}";
+    }
+
+    /// <summary>Runs auto-tag now for the given rows (the right-click menu), even if the checkbox is off.</summary>
+    public async Task AutoTagRows(List<RepoItem> rows)
+    {
+        var root = Folder.Trim();
+        if (Busy || rows.Count == 0 || root == "") return;
+        Busy = true;
+        GitService.User = ProfileName();
+        try { foreach (var r in rows) { r.Status = "Working…"; r.Status = "OK"; await AutoTagOne(r, root, DryRun); if (r.Status == "OK") r.Status = "OK — no version change to tag"; } }
+        finally { Busy = false; Save(); }
     }
 
     /// <summary>Creates a tag (asked for, with a suggestion) on the checked-out commit and pushes it.</summary>

@@ -80,6 +80,12 @@ you to confirm, then creates an annotated tag and pushes it. Both refuse if ther
 is aborted and nothing changes (conflicts are never resolved for you); a tag that exists is never moved. A dry run only
 says what would happen. If a repo's CI publishes on a version tag, pushing the tag starts the release.
 
+**Auto-tag** (checkbox): after an update or a merge, any commit on the default branch where the project `<Version>` changed
+(in a `.csproj` or `Directory.Build.props`) is tagged `v<version>` and the tag is pushed. Only commits after the latest `v*`
+tag are considered (with no tag yet, just the latest change), so an old repo is not given dozens of tags, and at most 10 are
+made per run. It does nothing unless the default branch is checked out. The right-click item *Tag version changes now* runs it
+on demand, even with the box off.
+
 ### Dry run
 
 Tick **Dry run** and Update only checks the remote, while Pack and Publish only say what they would do.

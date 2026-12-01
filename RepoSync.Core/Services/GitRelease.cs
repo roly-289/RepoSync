@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using NuGet.Versioning;
 
 namespace RepoSync;
 
@@ -72,6 +73,73 @@ public static partial class GitRelease
         var push = GitService.Run(dir, $"push origin \"{target}\"");
         r.Branch = target;
         return push.code == 0 ? "OK" : $"Merged locally but the push failed: {push.output}";
+    }
+
+    [GeneratedRegex(@"<Version>\s*([^<\s]+)\s*</Version>")]
+    private static partial Regex VersionElement();
+
+    /// <summary>
+    /// Tags every commit where the project version changed (a <c>&lt;Version&gt;</c> in a .csproj or Directory.Build.props),
+    /// as <c>v&lt;version&gt;</c>, and pushes the tags. Only the default branch's own history (first parents) is looked at, and only
+    /// commits after the latest existing v* tag, so an old repo is not given a tag for every release it ever had: with no tag
+    /// yet, just the latest version change is tagged. At most 10 tags per run; a tag that exists is left alone.
+    /// With <paramref name="dryRun"/> nothing is created. Returns the tags (made, or that would be) and an error if one stopped the run.
+    /// </summary>
+    public static (List<string> Tags, string? Error) AutoTag(string root, RepoItem r, bool dryRun)
+    {
+        var tags = new List<string>();
+        var dir = Path.Combine(root, r.Name);
+        if (!Directory.Exists(Path.Combine(dir, ".git"))) return (tags, "not cloned");
+        var target = DefaultBranch(dir);
+        var current = CurrentBranch(dir);
+        if (current != target) return (tags, $"{current} is checked out, not {target}");
+        if (!IsClean(dir)) return (tags, "there are uncommitted changes");
+
+        var latest = LatestTag(dir);
+        var range = latest == "" ? "-n 1 HEAD" : $"\"{latest}..HEAD\"";
+        var commits = GitService.Run(dir, $"log {range} --first-parent --reverse --format=%H -G\"<Version>\" -- \"*.csproj\" \"Directory.Build.props\"").output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(c => c.Trim()).ToList();
+
+        foreach (var sha in commits)
+        {
+            var files = GitService.Run(dir, $"diff-tree --no-commit-id --name-only -r --root {sha}").output
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Where(f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) || f.EndsWith("Directory.Build.props", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var after = HighestVersion(dir, sha, files);
+            var before = HighestVersion(dir, sha + "^", files);
+            if (after == null || (before != null && before.Equals(after))) continue; // the version did not change in this commit
+            var name = "v" + after.ToNormalizedString();
+            if (!IsSafeName(name) || GitService.Run(dir, $"rev-parse -q --verify refs/tags/{name}").code == 0) continue;
+            if (tags.Count >= 10) break;
+
+            tags.Add(name);
+            if (dryRun) continue;
+            var tag = GitService.Run(dir, $"tag -a \"{name}\" {sha} -m \"Release {name}\"");
+            if (tag.code != 0) { tags.Remove(name); return (tags, $"tag {name} failed: {tag.output}"); }
+            var push = GitService.Run(dir, $"push origin \"{name}\"");
+            if (push.code != 0)
+            {
+                GitService.Run(dir, $"tag -d \"{name}\"");
+                tags.Remove(name);
+                return (tags, $"push of {name} failed (the local tag was removed): {push.output}");
+            }
+        }
+        return (tags, null);
+    }
+
+    // The highest <Version> in the given files as they were at a revision; null if none has one (or the revision does not exist).
+    static NuGetVersion? HighestVersion(string dir, string rev, IEnumerable<string> files)
+    {
+        NuGetVersion? best = null;
+        foreach (var file in files)
+        {
+            var show = GitService.Run(dir, $"show \"{rev}:{file}\"");
+            if (show.code != 0) continue;
+            var m = VersionElement().Match(show.output);
+            if (m.Success && NuGetVersion.TryParse(m.Groups[1].Value, out var v) && (best == null || v > best)) best = v;
+        }
+        return best;
     }
 
     /// <summary>Creates an annotated tag on the checked-out commit and pushes it. An existing tag is never moved or replaced.</summary>

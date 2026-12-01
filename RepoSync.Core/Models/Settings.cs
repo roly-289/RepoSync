@@ -13,6 +13,7 @@ public class Settings
     public string Theme { get; set; } = "Dark"; // System | Light | Dark
     public bool IncludeNewLibraries { get; set; }
     public bool ShowGraph { get; set; } = true;
+    public bool AutoTag { get; set; }
     public bool GraphBottomWhenVertical { get; set; }
     public DateTime? LastSaved { get; set; }
     public List<RepoItem> Repos { get; set; } = new();

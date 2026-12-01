@@ -143,6 +143,104 @@ public sealed class ReleaseTests : IDisposable
         Assert.StartsWith("There are uncommitted changes", GitRelease.Tag(_root, r, "v9.9.9", "x"));
     }
 
+    // ---- auto-tag ----
+
+    RepoItem OnMaster()
+    {
+        var r = Cloned();
+        Git(Clone, "checkout master");
+        return r;
+    }
+
+    string Bump(string version, string file = "App/App.csproj")
+    {
+        Directory.CreateDirectory(Path.Combine(Clone, Path.GetDirectoryName(file)!));
+        File.WriteAllText(Path.Combine(Clone, file), $"<Project><PropertyGroup><Version>{version}</Version></PropertyGroup></Project>");
+        Git(Clone, $"add \"{file}\"");
+        Git(Clone, $"commit -m \"v{version}\"");
+        Git(Clone, "push origin master");
+        return GitService.Run(Clone, "rev-parse HEAD").output;
+    }
+
+    [Fact]
+    public void Auto_tag_with_no_tags_yet_tags_only_the_latest_version_change()
+    {
+        var r = OnMaster();
+        Bump("1.0.0"); Bump("1.1.0");
+        Git(Clone, "commit --allow-empty -m unrelated");
+        Git(Clone, "push origin master");
+
+        var (tags, error) = GitRelease.AutoTag(_root, r, dryRun: false);
+
+        Assert.Null(error);
+        Assert.Equal(["v1.1.0"], tags);
+        Assert.Equal("v1.1.0", GitService.Run(Bare, "tag --list").output);
+    }
+
+    [Fact]
+    public void Auto_tag_tags_each_change_since_the_latest_tag_on_the_commit_that_made_it()
+    {
+        var r = OnMaster();
+        Bump("1.1.0");
+        Git(Clone, "tag v1.1.0"); Git(Clone, "push origin v1.1.0");
+        var c2 = Bump("1.2.0");
+        Git(Clone, "commit --allow-empty -m x"); Git(Clone, "push origin master");
+        var c3 = Bump("1.3.0");
+
+        var (tags, error) = GitRelease.AutoTag(_root, r, dryRun: false);
+
+        Assert.Null(error);
+        Assert.Equal(["v1.2.0", "v1.3.0"], tags);
+        Assert.Equal(c2, GitService.Run(Bare, "rev-list -n 1 v1.2.0").output);   // on the commit that changed it, not on HEAD
+        Assert.Equal(c3, GitService.Run(Bare, "rev-list -n 1 v1.3.0").output);
+        Assert.Equal("tag", GitService.Run(Bare, "cat-file -t v1.2.0").output);
+
+        Assert.Empty(GitRelease.AutoTag(_root, r, dryRun: false).Tags);          // a second run finds nothing new
+    }
+
+    [Fact]
+    public void Auto_tag_ignores_commits_that_do_not_change_the_version_and_dry_run_creates_nothing()
+    {
+        var r = OnMaster();
+        Bump("1.1.0");
+        Git(Clone, "tag v1.1.0"); Git(Clone, "push origin v1.1.0");
+        File.AppendAllText(Path.Combine(Clone, "App", "App.csproj"), "<!-- edit -->");   // touches the file, not the version
+        Git(Clone, "commit -am edit"); Git(Clone, "push origin master");
+        Assert.Empty(GitRelease.AutoTag(_root, r, dryRun: false).Tags);
+
+        Bump("1.2.0");
+        Assert.Equal(["v1.2.0"], GitRelease.AutoTag(_root, r, dryRun: true).Tags);
+        Assert.Equal("v1.1.0", GitService.Run(Bare, "tag --list").output);               // dry run: nothing created
+    }
+
+    [Fact]
+    public void Auto_tag_only_runs_on_the_default_branch()
+    {
+        var r = Cloned();                                                                 // feature is checked out
+        var (tags, error) = GitRelease.AutoTag(_root, r, dryRun: false);
+        Assert.Empty(tags);
+        Assert.Contains("feature is checked out, not master", error);
+    }
+
+    [Fact]
+    public async Task Vm_auto_tags_after_a_merge_when_the_checkbox_is_on()
+    {
+        var r = Cloned();
+        Git(Clone, "checkout feature");
+        Directory.CreateDirectory(Path.Combine(Clone, "App"));
+        File.WriteAllText(Path.Combine(Clone, "App", "App.csproj"), "<Project><PropertyGroup><Version>2.0.0</Version></PropertyGroup></Project>");
+        Git(Clone, "add App/App.csproj"); Git(Clone, "commit -m bump"); Git(Clone, "push origin feature");
+        var vm = Vm();
+        vm.Repos.Add(r);
+        vm.AutoTag = true;
+        _ui.Answers.Enqueue("feature");
+
+        await vm.MergeRepo(r);
+
+        Assert.Equal("OK — merged feature into master · tagged v2.0.0", r.Status);
+        Assert.Equal("v2.0.0", GitService.Run(Bare, "tag --list").output);
+    }
+
     // ---- through the view model ----
 
     MainViewModel Vm() => new(_ui, "9.9.9", new Settings { LocalFolder = _root }, _ => { });

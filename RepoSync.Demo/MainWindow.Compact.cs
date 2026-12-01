@@ -31,7 +31,7 @@ public partial class MainWindow
         ("TxtCheck", "Check for updates", "⟳"), ("TxtPull", "Pull latest & checkout latest branch", "⇩ Pull"),
         ("TxtLoad", "Load repos", "☁"), ("TxtBrowse", "Browse…", "…"),
         ("TxtProfile", "GitHub profile:", "👤"), ("TxtToken", "Token (optional):", "🔑"), ("TxtWriteToken", "Write token:", "✎🔑"), ("TxtTheme", "Theme:", "◐"),
-        ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtDryRun", "Dry run", "◌"), ("TxtShowGraph", "Show graph", "⑂"), ("TxtGraphBottom", "Graph at bottom when vertical", "⤓"),
+        ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtDryRun", "Dry run", "◌"), ("TxtAutoTag", "Auto-tag", "🏷"), ("TxtShowGraph", "Show graph", "⑂"), ("TxtGraphBottom", "Graph at bottom when vertical", "⤓"),
         ("TxtIncludeNew", "Include libraries not yet in feed", "+new"),
     ];
 
