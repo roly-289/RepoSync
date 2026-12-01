@@ -424,12 +424,12 @@ public sealed class MainViewModel : ObservableObject
     }
 
     // Runs auto-tag for one row and adds what it did to the row's status (an error replaces it).
-    async Task AutoTagOne(RepoItem r, string root, bool dry)
+    async Task AutoTagOne(RepoItem r, string root, bool dry, bool report = false)
     {
         var (tags, error) = await Task.Run(() => GitRelease.AutoTag(root, r, dry));
-        if (error != null && tags.Count == 0 && !error.Contains("failed")) { if (dry) r.Status = $"Auto-tag skipped: {error}"; return; } // e.g. not on the default branch
+        if (error != null && tags.Count == 0 && !error.Contains("failed")) { if (dry || report) r.Status = $"Auto-tag skipped: {error}"; return; } // e.g. not on the default branch
         if (error != null) { r.Status = "Auto-tag failed: " + error; return; }
-        if (tags.Count == 0) { if (dry) r.Status = "OK — dry run, no version change to tag"; return; }
+        if (tags.Count == 0) { if (dry || report) r.Status = "OK — dry run, no version change to tag"; return; }
         var list = string.Join(", ", tags);
         r.Status = dry ? $"OK — dry run, would tag {list}" : $"{r.Status} · tagged {list}";
     }
@@ -441,7 +441,7 @@ public sealed class MainViewModel : ObservableObject
         if (Busy || rows.Count == 0 || root == "") return;
         Busy = true;
         GitService.User = ProfileName();
-        try { foreach (var r in rows) { r.Status = "Working…"; r.Status = "OK"; await AutoTagOne(r, root, DryRun); if (r.Status == "OK") r.Status = "OK — no version change to tag"; } }
+        try { foreach (var r in rows) { r.Status = "Working…"; r.Status = "OK"; await AutoTagOne(r, root, DryRun, report: true); } }
         finally { Busy = false; Save(); }
     }
 
