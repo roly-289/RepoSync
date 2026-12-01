@@ -80,6 +80,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand CheckSelectedCommand { get; }
     public ICommand RescanSelectedCommand { get; }
     public ICommand CopyDetailsCommand { get; }
+    public ICommand MergeSelectedCommand { get; }
+    public ICommand TagSelectedCommand { get; }
 
     readonly List<Action> _canExecuteRaisers = [];
 
@@ -153,6 +155,8 @@ public sealed class MainViewModel : ObservableObject
         OpenRowCommand = Sync(p => { if (p is RepoItem r && r.DefaultSolution() is { } path) OpenSolution(path, r); });
         CheckSelectedCommand = Async(_ => CheckRepos(SelectedRows.ToList()), _ => !Busy);
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
+        MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         CopyDetailsCommand = Sync(_ =>
         {
             var text = string.Join("\n\n", SelectedRows.Select(r => $"{r.Name}\n{r.Detail}"));
@@ -379,6 +383,66 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>The folder a repo is cloned into.</summary>
     public string RepoFolder(RepoItem r) => Path.Combine(Folder.Trim(), r.Name);
+
+    // ---- Merge and tag: release a repo from the app ---------------------------------------------------------------
+
+    /// <summary>Merges a branch (asked for) into the default branch with a merge commit and pushes it.</summary>
+    public async Task MergeRepo(RepoItem r)
+    {
+        var root = Folder.Trim();
+        var dir = RepoFolder(r);
+        if (Busy || root == "") return;
+        if (!Directory.Exists(Path.Combine(dir, ".git"))) { r.Status = "Merge failed: not cloned"; return; }
+        GitService.User = ProfileName();
+
+        var target = await Task.Run(() => GitRelease.DefaultBranch(dir));
+        var branch = _ui.Prompt($"Merge which branch into {target}? It is merged from GitHub (origin/<branch>) and {target} is then pushed.",
+            r.Branch == target ? "" : r.Branch)?.Trim();
+        if (string.IsNullOrEmpty(branch)) return;
+        if (DryRun) { r.Status = $"OK — dry run, would merge origin/{branch} into {target} and push {target}"; return; }
+        if (!_ui.Confirm($"Merge origin/{branch} into {target} and push {target} to GitHub?", "Merge " + r.Name)) return;
+
+        Busy = true;
+        r.Status = "Working…";
+        try
+        {
+            var result = await Task.Run(() => GitRelease.Merge(root, r, branch));
+            r.Status = result == "OK" ? $"OK — merged {branch} into {target}" : "Merge failed: " + result;
+            r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r));
+        }
+        catch (Exception ex) { r.Status = "Merge failed: " + ex.Message; }
+        finally { Busy = false; Save(); }
+        _ = ShowGraphAsync(SelectedRepo);
+        _ = ScanRepo(r);
+    }
+
+    /// <summary>Creates a tag (asked for, with a suggestion) on the checked-out commit and pushes it.</summary>
+    public async Task TagRepo(RepoItem r)
+    {
+        var root = Folder.Trim();
+        var dir = RepoFolder(r);
+        if (Busy || root == "") return;
+        if (!Directory.Exists(Path.Combine(dir, ".git"))) { r.Status = "Tag failed: not cloned"; return; }
+        GitService.User = ProfileName();
+
+        var (target, current, latest, suggestion, sha) = await Task.Run(() =>
+            (GitRelease.DefaultBranch(dir), GitRelease.CurrentBranch(dir), GitRelease.LatestTag(dir), GitRelease.SuggestTag(dir), GitRelease.ShortCommit(dir)));
+        var name = _ui.Prompt($"New tag name for {r.Name} (latest tag: {(latest == "" ? "none" : latest)}):", suggestion)?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        if (current != target && !_ui.Confirm($"'{current}' is checked out, not {target}. Tag it anyway?", "Tag " + r.Name)) return;
+        if (DryRun) { r.Status = $"OK — dry run, would tag {sha} ({current}) as {name} and push it"; return; }
+        if (!_ui.Confirm($"Create the tag {name} on {sha} ({current}) and push it to GitHub?", "Tag " + r.Name)) return;
+
+        Busy = true;
+        r.Status = "Working…";
+        try
+        {
+            var result = await Task.Run(() => GitRelease.Tag(root, r, name, $"Release {name}"));
+            r.Status = result == "OK" ? $"OK — tagged {name} and pushed" : "Tag failed: " + result;
+        }
+        catch (Exception ex) { r.Status = "Tag failed: " + ex.Message; }
+        finally { Busy = false; Save(); }
+    }
 
     // ---- Pack: packages built in bin folders, and library projects, that are ahead of the NuGet feed -------
 

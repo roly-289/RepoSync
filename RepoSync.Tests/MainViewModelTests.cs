@@ -14,6 +14,11 @@ sealed class FakeServices : IViewServices
     public void ShowMessage(string text, string title = "") => Messages.Add(text);
     public string? PickFolder(string? initial) => Picked;
     public void CopyText(string text) => CopiedText = text;
+    public Queue<string?> Answers { get; } = new();   // what Prompt returns, in order
+    public bool Agree { get; set; } = true;
+    public List<string> Asked { get; } = [];
+    public string? Prompt(string question, string initial) { Asked.Add(question + " [" + initial + "]"); return Answers.Count > 0 ? Answers.Dequeue() : initial; }
+    public bool Confirm(string question, string title) { Asked.Add(question); return Agree; }
     public void OpenPath(string path) => Opened.Add(path);
     public Task TypeSwap(string old, string @new, Action<string> set) { TypeSwaps++; set(@new); return Task.CompletedTask; }
     public void FlashOutcome(RepoItem item, bool updated) => Flashes.Add((item, updated));

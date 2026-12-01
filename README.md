@@ -71,6 +71,15 @@ Put a **write token** (classic, `write:packages`) in the *Write token* box; if i
 The token is read by `dotnet` from an environment variable through a temporary NuGet.config, so it never appears on a
 command line. Add `<RepositoryUrl>` to the projects to link each package to its repo.
 
+### Merge and tag
+
+Right-click a repo: **Merge a branch into the default branch…** asks which branch, then (after you confirm) merges
+`origin/<branch>` into the default branch (`origin/HEAD`, else master/main) with a merge commit and pushes it.
+**Tag the checked-out commit…** suggests the next version (the latest `v*` tag with the minor raised, e.g. `v1.4.0`), asks
+you to confirm, then creates an annotated tag and pushes it. Both refuse if there are uncommitted changes. A merge conflict
+is aborted and nothing changes (conflicts are never resolved for you); a tag that exists is never moved. A dry run only
+says what would happen. If a repo's CI publishes on a version tag, pushing the tag starts the release.
+
 ### Dry run
 
 Tick **Dry run** and Update only checks the remote, while Pack and Publish only say what they would do.

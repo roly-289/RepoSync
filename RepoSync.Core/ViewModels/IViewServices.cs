@@ -10,6 +10,12 @@ public interface IViewServices
 
     void CopyText(string text);
 
+    /// <summary>A line of text entered by the user (empty or null if they cancelled).</summary>
+    string? Prompt(string question, string initial);
+
+    /// <summary>True if the user agreed.</summary>
+    bool Confirm(string question, string title);
+
     /// <summary>Opens a file in the app registered for it. May throw.</summary>
     void OpenPath(string path);
 

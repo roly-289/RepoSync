@@ -93,6 +93,10 @@
         <ContextMenu>
           <MenuItem Header="Check selected repos against the remote" Command="{Binding CheckSelectedCommand}"/>
           <MenuItem Header="Rescan packages (Pack)" Command="{Binding RescanSelectedCommand}"/>
+          <Separator/>
+          <MenuItem Header="Merge a branch into the default branch…" Command="{Binding MergeSelectedCommand}"/>
+          <MenuItem Header="Tag the checked-out commit…" Command="{Binding TagSelectedCommand}"/>
+          <Separator/>
           <MenuItem Header="Copy status details" Command="{Binding CopyDetailsCommand}"/>
         </ContextMenu>
       </DataGrid.ContextMenu>

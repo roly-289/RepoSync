@@ -112,6 +112,26 @@ public partial class MainWindow : Window, IViewServices
 
     void IViewServices.CopyText(string text) => Clipboard.SetText(text);
 
+    bool IViewServices.Confirm(string question, string title) =>
+        MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+
+    string? IViewServices.Prompt(string question, string initial)
+    {
+        var box = new TextBox { Text = initial, Margin = new Thickness(0, 8, 0, 12), MinWidth = 320 };
+        var ok = new Button { Content = "OK", IsDefault = true, MinWidth = 72, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 72 };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } };
+        var panel = new StackPanel { Margin = new Thickness(16), Children = { new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 }, box, buttons } };
+        var dialog = new Window
+        {
+            Title = "Repo Sync", Content = panel, Owner = this, SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
+        };
+        ok.Click += (_, _) => dialog.DialogResult = true;
+        dialog.Loaded += (_, _) => { box.Focus(); box.SelectAll(); };
+        return dialog.ShowDialog() == true ? box.Text : null;
+    }
+
     // Opens in the app registered for .sln/.slnx.
     void IViewServices.OpenPath(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
