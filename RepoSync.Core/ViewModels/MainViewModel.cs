@@ -429,7 +429,7 @@ public sealed class MainViewModel : ObservableObject
         var (tags, error) = await Task.Run(() => GitRelease.AutoTag(root, r, dry));
         if (error != null && tags.Count == 0 && !error.Contains("failed")) { if (dry || report) r.Status = $"Auto-tag skipped: {error}"; return; } // e.g. not on the default branch
         if (error != null) { r.Status = "Auto-tag failed: " + error; return; }
-        if (tags.Count == 0) { if (dry || report) r.Status = "OK — dry run, no version change to tag"; return; }
+        if (tags.Count == 0) { if (dry || report) r.Status = dry ? "OK — dry run, no version change to tag" : "OK — no version change to tag"; return; }
         var list = string.Join(", ", tags);
         r.Status = dry ? $"OK — dry run, would tag {list}" : $"{r.Status} · tagged {list}";
     }
