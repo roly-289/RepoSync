@@ -318,7 +318,7 @@ public sealed class DetailsTests : IDisposable
         var package = Assert.Single(vm.Details.Packages);
         Assert.Equal(("Lib", "1.1.0", "1.0.0"), (package.Id, package.PackAs, package.Feed));
         Assert.Equal("Ahead of the feed: Pack", package.Status);
-        Assert.Equal("? (no token)", package.GitHub);          // no token or profile: GitHub could not be asked
+        Assert.Equal("? (no profile)", package.GitHub);        // no profile set: GitHub could not be asked
         Assert.False(vm.Details.Busy);
     }
 
