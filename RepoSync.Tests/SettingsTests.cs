@@ -8,16 +8,14 @@ public class SettingsTests
     [Fact]
     public void Tokens_are_stored_encrypted_and_never_as_plain_text_in_json()
     {
-        var s = new Settings { Profile = "me", Token = "ghp_read", PublishToken = "ghp_write" };
+        var s = new Settings { Profile = "me", Token = "ghp_read" };
         var json = JsonSerializer.Serialize(s);
 
         Assert.DoesNotContain("ghp_read", json);
-        Assert.DoesNotContain("ghp_write", json);
         Assert.Contains("ProtectedToken", json);
 
         var back = JsonSerializer.Deserialize<Settings>(json)!;
         Assert.Equal("ghp_read", back.Token);
-        Assert.Equal("ghp_write", back.PublishToken);
     }
 
     [Fact]

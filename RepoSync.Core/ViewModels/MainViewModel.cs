@@ -22,14 +22,13 @@ public sealed class MainViewModel : ObservableObject
 
     // ---- Settings ------------------------------------------------------------------------------------------
 
-    string _profile = "", _token = "", _writeToken = "", _folder = "", _feedFolder = "", _theme = "Dark";
+    string _profile = "", _token = "", _folder = "", _feedFolder = "", _theme = "Dark";
     bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true;
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
     public string Token { get => _token; set => Set(ref _token, value); }
     /// <summary>Optional separate token with write:packages, used only by Publish.</summary>
-    public string WriteToken { get => _writeToken; set => Set(ref _writeToken, value); }
     public string Folder { get => _folder; set => Set(ref _folder, value); }
     public string FeedFolder { get => _feedFolder; set => Set(ref _feedFolder, value); }
     public string Theme { get => _theme; set { if (Set(ref _theme, AppThemeName(value))) Save(); } }
@@ -134,7 +133,6 @@ public sealed class MainViewModel : ObservableObject
 
         _profile = st.Profile;
         _token = st.Token;
-        _writeToken = st.PublishToken;
         _folder = st.LocalFolder != "" ? st.LocalFolder
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
         _feedFolder = st.NuGetFeed;
@@ -213,7 +211,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
                 IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, GraphBottomWhenVertical = GraphBottom,
-                Token = Token, PublishToken = WriteToken, Repos = Repos.ToList(),
+                Token = Token, Repos = Repos.ToList(),
             };
             _save(st);
             ShowSaved(st.LastSaved ?? DateTime.Now);
@@ -458,7 +456,7 @@ public sealed class MainViewModel : ObservableObject
 
             // GitHub Packages last: it needs the network, so the rest is already on screen.
             var owner = ProfileName();
-            var tokens = new[] { WriteToken.Trim(), Token.Trim() };
+            var tokens = new[] { Token.Trim() };
             var gate = new SemaphoreSlim(4);
             await Task.WhenAll(rows.Select(async row =>
             {
@@ -700,7 +698,7 @@ public sealed class MainViewModel : ObservableObject
     public async Task PublishRepo(RepoItem r)
     {
         if (Busy || _feedPath == "" || !r.PublishEnabled) return;
-        var token = WriteToken.Trim() is { Length: > 0 } w ? w : Token.Trim(); // separate write token if given
+        var token = Token.Trim();
         var owner = ProfileName();
         if (!DryRun && (token == "" || owner == "")) { r.Status = "Publish failed: enter the GitHub profile and a write token (write:packages)"; return; }
 

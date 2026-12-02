@@ -30,7 +30,7 @@ public partial class MainWindow
         ("TxtSelectAll", "Select all", "☑"), ("TxtSelectNone", "Select none", "☐"),
         ("TxtCheck", "Check for updates", "⟳"), ("TxtPull", "Pull latest & checkout latest branch", "⇩ Pull"),
         ("TxtLoad", "Load repos", "☁"), ("TxtBrowse", "Browse…", "…"),
-        ("TxtProfile", "GitHub profile:", "👤"), ("TxtToken", "Token (optional):", "🔑"), ("TxtWriteToken", "Write token:", "✎🔑"), ("TxtTheme", "Theme:", "◐"),
+        ("TxtProfile", "GitHub profile:", "👤"), ("TxtToken", "Token (optional):", "🔑"), ("TxtTheme", "Theme:", "◐"),
         ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtDryRun", "Dry run", "◌"), ("TxtAutoTag", "Auto-tag", "🏷"), ("TxtLocal", "Add -local suffix", "-L"), ("TxtShowGraph", "Show side pane", "◨"), ("TxtGraphBottom", "Pane at bottom when vertical", "⤓"), ("TxtRowButtons", "Row buttons", "▦"),
         ("TxtIncludeNew", "Include libraries not yet in feed", "+new"),
     ];

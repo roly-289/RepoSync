@@ -20,7 +20,6 @@ public class Settings
     public DateTime? LastSaved { get; set; }
     public List<RepoItem> Repos { get; set; } = new();
     public string ProtectedToken { get; set; } = ""; // DPAPI-encrypted (current Windows user)
-    public string ProtectedPublishToken { get; set; } = ""; // optional separate write token (write:packages), DPAPI-encrypted
 
     static readonly string PathFile = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RepoSync", "settings.json");
@@ -40,7 +39,4 @@ public class Settings
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string Token { get => Secrets.Unprotect(ProtectedToken); set => ProtectedToken = Secrets.Protect(value); }
-
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string PublishToken { get => Secrets.Unprotect(ProtectedPublishToken); set => ProtectedPublishToken = Secrets.Protect(value); }
 }

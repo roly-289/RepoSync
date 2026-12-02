@@ -24,7 +24,6 @@
     <sys:String x:Key="TxtBrowse">Browse…</sys:String>
     <sys:String x:Key="TxtProfile">GitHub profile:</sys:String>
     <sys:String x:Key="TxtToken">Token (optional):</sys:String>
-    <sys:String x:Key="TxtWriteToken">Write token:</sys:String>
     <sys:String x:Key="TxtTheme">Theme:</sys:String>
     <sys:String x:Key="TxtFolder">Local folder:</sys:String>
     <sys:String x:Key="TxtShowGraph">Show side pane</sys:String>
@@ -66,9 +65,7 @@
       <TextBlock Text="{DynamicResource TxtProfile}" VerticalAlignment="Center"/>
       <TextBox x:Name="UserBox" Text="{Binding Profile, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="6,0,12,0"/>
       <TextBlock Text="{DynamicResource TxtToken}" VerticalAlignment="Center"/>
-      <PasswordBox x:Name="TokenBox" Width="150" Margin="6,0,12,0" ToolTip="Read token: lists and clones repos"/>
-      <TextBlock Text="{DynamicResource TxtWriteToken}" VerticalAlignment="Center"/>
-      <PasswordBox x:Name="PublishTokenBox" Width="150" Margin="6,0,12,0" ToolTip="Optional separate token with write:packages, used only by Publish. Blank = use the token on the left."/>
+      <PasswordBox x:Name="TokenBox" Width="150" Margin="6,0,12,0" ToolTip="Lists and clones repos; with write:packages (and read:packages) it also publishes and reads GitHub Packages"/>
       <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load repos" Padding="12,2" Command="{Binding LoadCommand}"/>
       <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
       <ComboBox x:Name="ThemeBox" Width="90" SelectedItem="{Binding Theme}"/>

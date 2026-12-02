@@ -25,9 +25,7 @@ public partial class MainWindow : Window, IViewServices
 
         // A PasswordBox can't be bound, so the two tokens are copied across.
         TokenBox.Password = _vm.Token;
-        PublishTokenBox.Password = _vm.WriteToken;
         TokenBox.PasswordChanged += (_, _) => _vm.Token = TokenBox.Password;
-        PublishTokenBox.PasswordChanged += (_, _) => _vm.WriteToken = PublishTokenBox.Password;
 
         ThemeBox.ItemsSource = AppTheme.Choices;
         ThemeBox.SelectedItem = _vm.Theme;

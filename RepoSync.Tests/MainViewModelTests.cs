@@ -59,8 +59,8 @@ public sealed class MainViewModelTests : IDisposable
     [Fact]
     public void Starts_from_the_saved_settings()
     {
-        var vm = Vm(new Settings { Profile = "me", LocalFolder = _root, NuGetFeed = "f", Theme = "Light", Token = "r", PublishToken = "w", ShowGraph = false, GraphBottomWhenVertical = true, IncludeNewLibraries = true });
-        Assert.Equal(("me", _root, "f", "Light", "r", "w"), (vm.Profile, vm.Folder, vm.FeedFolder, vm.Theme, vm.Token, vm.WriteToken));
+        var vm = Vm(new Settings { Profile = "me", LocalFolder = _root, NuGetFeed = "f", Theme = "Light", Token = "r", ShowGraph = false, GraphBottomWhenVertical = true, IncludeNewLibraries = true });
+        Assert.Equal(("me", _root, "f", "Light", "r"), (vm.Profile, vm.Folder, vm.FeedFolder, vm.Theme, vm.Token));
         Assert.False(vm.ShowGraph);
         Assert.True(vm.GraphBottom);
         Assert.True(vm.IncludeNew);
@@ -80,11 +80,11 @@ public sealed class MainViewModelTests : IDisposable
     public void Save_writes_every_setting_and_the_repo_list()
     {
         var vm = Vm();
-        vm.Profile = " me "; vm.Token = "r"; vm.WriteToken = "w"; vm.GraphBottom = true;
+        vm.Profile = " me "; vm.Token = "r"; vm.GraphBottom = true;
         vm.Repos.Add(new RepoItem { Name = "A" });
         vm.Save();
         var s = _saved[^1];
-        Assert.Equal(("me", "r", "w", true), (s.Profile, s.Token, s.PublishToken, s.GraphBottomWhenVertical));
+        Assert.Equal(("me", "r", true), (s.Profile, s.Token, s.GraphBottomWhenVertical));
         Assert.Equal("A", Assert.Single(s.Repos).Name);
         Assert.StartsWith("Last saved:", vm.SavedText);
     }
