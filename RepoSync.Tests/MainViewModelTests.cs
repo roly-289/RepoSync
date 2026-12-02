@@ -19,6 +19,8 @@ sealed class FakeServices : IViewServices
     public List<string> Asked { get; } = [];
     public string? Prompt(string question, string initial) { Asked.Add(question + " [" + initial + "]"); return Answers.Count > 0 ? Answers.Dequeue() : initial; }
     public bool Confirm(string question, string title) { Asked.Add(question); return Agree; }
+    public int Quits;
+    public void Quit() => Quits++;
     public void OpenPath(string path) => Opened.Add(path);
     public Task TypeSwap(string old, string @new, Action<string> set) { TypeSwaps++; set(@new); return Task.CompletedTask; }
     public void FlashOutcome(RepoItem item, bool updated) => Flashes.Add((item, updated));
@@ -380,5 +382,30 @@ public class RebuildTests
         Assert.StartsWith("Rebuild failed", app.Result);
         Assert.False(app.Building);
         Assert.True(app.Idle);
+    }
+}
+
+public class UpgradeTests
+{
+    [Fact]
+    public async Task A_failed_upgrade_is_reported_on_the_row_and_releases_it()
+    {
+        var row = new ProjectRow("App/App.csproj", "Executable", "", "", "", "why", Path.Combine(Path.GetTempPath(), "missing-" + Guid.NewGuid().ToString("N"), "App.csproj"));
+        var ui = new FakeServices();
+        var vm = new MainViewModel(ui, "9.9.9", new Settings(), _ => { });
+
+        await vm.UpgradeProject(row, pull: false, build: true, startAlways: false);
+
+        Assert.StartsWith("Failed", row.Result);
+        Assert.True(row.Idle);
+        Assert.Equal(0, ui.Quits);
+    }
+
+    [Fact]
+    public void Only_this_process_counts_as_self()
+    {
+        Assert.True(AppRunner.IsThisProcess(Environment.ProcessPath!));
+        Assert.False(AppRunner.IsThisProcess(Path.Combine(Path.GetTempPath(), "other.exe")));
+        Assert.Equal(Path.Combine("x", "App.exe"), AppRunner.ExeOf(Path.Combine("x", "App.dll")));
     }
 }

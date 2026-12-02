@@ -108,6 +108,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand AutoTagSelectedCommand { get; }
     public ICommand RefreshDetailsCommand { get; }
     public ICommand RebuildProjectCommand { get; }
+    public ICommand RestartProjectCommand { get; }
+    public ICommand UpgradeProjectCommand { get; }
 
     readonly List<Action> _canExecuteRaisers = [];
 
@@ -188,6 +190,8 @@ public sealed class MainViewModel : ObservableObject
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         RebuildProjectCommand = Async(p => p is ProjectRow row ? RebuildProject(row) : Task.CompletedTask);
+        RestartProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: false, build: false, startAlways: true) : Task.CompletedTask);
+        UpgradeProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: true, build: true, startAlways: false) : Task.CompletedTask);
         RefreshDetailsCommand = Async(_ => RefreshDetailsAsync(SelectedRepo));
         AutoTagSelectedCommand = Async(_ => AutoTagRows(SelectedRows.ToList()), _ => !Busy);
         CopyDetailsCommand = Sync(_ =>
@@ -438,7 +442,7 @@ public sealed class MainViewModel : ObservableObject
             if (seq != _detailsSeq) return; // another repo was selected meanwhile
 
             foreach (var p in analysis.Projects)
-                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path));
+                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r));
             foreach (var w in analysis.Warnings) d.Notes.Add(w);
 
             // One row per library package, plus any package built into bin that no library project explains.
@@ -498,6 +502,79 @@ public sealed class MainViewModel : ObservableObject
             row.Result = "Rebuilt " + DateTime.Now.ToString("HH:mm");
         }
         catch (Exception ex) { row.Result = "Rebuild failed: " + ex.Message; }
+        finally { row.Building = false; }
+    }
+
+    /// <summary>
+    /// Pull, stop, rebuild and start an app of the selected repo. Restart is just stop + start; Upgrade is pull + stop + rebuild + start
+    /// (only restarting the app if it was running). RepoSync's own exe can't be replaced while it runs, so it builds elsewhere and a
+    /// helper copies the build over it and relaunches after RepoSync quits.
+    /// </summary>
+    public async Task UpgradeProject(ProjectRow row, bool pull, bool build, bool startAlways)
+    {
+        if (row.Building || row.FullPath == "") return;
+        row.Building = true;
+        try
+        {
+            if (pull && row.Repo is { } repo)
+            {
+                row.Result = "Pulling…";
+                await UpdateRepos([repo]);
+                if (repo.Status.StartsWith("Error")) { row.Result = "Stopped: " + repo.Status; return; }
+            }
+
+            row.Result = "Finding the app…";
+            var exe = AppRunner.ExeOf(await Task.Run(() => PackageCollector.TargetPathAsync(row.FullPath)));
+            var self = AppRunner.IsThisProcess(exe);
+
+            if (self)
+            {
+                string? staging = build ? Path.Combine(Path.GetTempPath(), "RepoSync-upgrade-" + Guid.NewGuid().ToString("N")) : null;
+                if (staging != null)
+                {
+                    row.Result = "Building…";
+                    await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, staging));
+                }
+                if (!_ui.Confirm("RepoSync will close and start again to finish.", "Restart RepoSync"))
+                {
+                    row.Result = staging != null ? "Built, not restarted" : "Not restarted";
+                    if (staging != null) try { Directory.Delete(staging, true); } catch (IOException) { }
+                    return;
+                }
+                Save();
+                AppRunner.RelaunchAfterExit(Environment.ProcessId, exe, staging);
+                _ui.Quit();
+                return;
+            }
+
+            var running = AppRunner.Running(exe);
+            var wasRunning = running.Count > 0;
+            if (wasRunning)
+            {
+                row.Result = "Closing…";
+                if (!await AppRunner.StopAsync(running, name => _ui.Confirm($"{name} did not close. Force it to quit? Unsaved work is lost.", "Stop app")))
+                { row.Result = "Not changed: the app is still running"; return; }
+            }
+            if (build)
+            {
+                row.Result = "Building…";
+                await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath));
+            }
+            var start = wasRunning || startAlways;
+            if (start)
+            {
+                if (!File.Exists(exe)) throw new FileNotFoundException("The built exe was not found: " + exe);
+                AppRunner.Start(exe);
+            }
+            var stamp = DateTime.Now.ToString("HH:mm");
+            row.Result = (pull, start) switch
+            {
+                (true, true) => "Upgraded and restarted " + stamp,
+                (true, false) => "Upgraded " + stamp + " (it was not running)",
+                _ => "Restarted " + stamp,
+            };
+        }
+        catch (Exception ex) { row.Result = "Failed: " + ex.Message; }
         finally { row.Building = false; }
     }
 

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Xml.Linq;
 using NuGet.Versioning;
 
@@ -73,8 +74,23 @@ public static partial class PackageCollector
     }
 
     /// <summary>Cleans and rebuilds a project in Release (<c>dotnet build --no-incremental</c>); throws with the first errors if it fails.</summary>
-    public static Task<string> RebuildAsync(string projectPath) =>
-        RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo");
+    public static Task<string> RebuildAsync(string projectPath, string? outputDir = null) =>
+        outputDir == null
+            ? RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo")
+            : RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo", "-o", outputDir);
+
+    /// <summary>Where a Release build of the project puts its main assembly (MSBuild's TargetPath).</summary>
+    public static async Task<string> TargetPathAsync(string projectPath)
+    {
+        var output = (await RunDotNetAsync(projectPath, "msbuild", projectPath, "-nologo", "-p:Configuration=Release", "-getProperty:TargetPath")).Trim();
+        var start = output.IndexOf('{');
+        if (start >= 0)
+        {
+            using var json = JsonDocument.Parse(output[start..]);
+            return json.RootElement.GetProperty("Properties").GetProperty("TargetPath").GetString()?.Trim() ?? "";
+        }
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+    }
 
     // Why a project is not packable, found by reading its own XML (the quick reader only says "no").
     internal static string ExplainNotPackable(string file)

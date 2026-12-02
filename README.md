@@ -105,6 +105,20 @@ When the window is taller than it is wide the layout switches itself: text wraps
 font shrinks. **Show graph** hides the commit graph, and **Graph at bottom when vertical** moves it under the table
 (it takes the space the table doesn't need).
 
+### Details pane and apps
+
+The side pane shows **Graph**, **Details** or **Both**. Details lists, for the selected repo, each library package (project, bin, NuGet feed and
+GitHub Packages versions, and what to do next), every project and why Pack treats it as a library or not, and has the action buttons.
+
+Each app (Exe/WinExe project) has three buttons:
+
+- **Rebuild**: `dotnet build -c Release --no-incremental`.
+- **Restart**: close the app if it is running (asking before forcing it) and start it again.
+- **Upgrade**: pull, close, rebuild, start (only if it was running). With *Auto-tag* on, the pull also tags a version change.
+
+RepoSync can upgrade itself: it builds to a temporary folder, quits, and a hidden helper copies the build over the old files and starts it again.
+This applies when the running RepoSync is the Release build of the repo you upgrade.
+
 ## Theme
 
 The **Theme** box at the top chooses System, Light or Dark. It uses WPF's built-in Fluent theme and is remembered.

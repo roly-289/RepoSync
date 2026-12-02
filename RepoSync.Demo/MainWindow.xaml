@@ -249,6 +249,12 @@
                       <Button Content="Rebuild" Style="{StaticResource RowButton}" Padding="8,2" IsEnabled="{Binding Idle}"
                               ToolTip="Clean and rebuild this app in Release"
                               Command="{Binding DataContext.RebuildProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                      <Button Content="Restart" Style="{StaticResource RowButton}" Padding="8,2" Margin="4,0,0,0" IsEnabled="{Binding Idle}"
+                              ToolTip="Close the app if it is running and start it again"
+                              Command="{Binding DataContext.RestartProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                      <Button Content="Upgrade" Style="{StaticResource RowButton}" Padding="8,2" Margin="4,0,0,0" IsEnabled="{Binding Idle}"
+                              ToolTip="Pull, close, rebuild and start the app again (RepoSync restarts itself)"
+                              Command="{Binding DataContext.UpgradeProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
                       <TextBlock Text="{Binding Result}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                  Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
                     </StackPanel>

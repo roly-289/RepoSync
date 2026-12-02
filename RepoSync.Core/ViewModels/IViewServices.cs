@@ -18,6 +18,8 @@ public interface IViewServices
 
     /// <summary>Opens a file in the app registered for it. May throw.</summary>
     void OpenPath(string path);
+    /// <summary>Closes the application (used when RepoSync upgrades itself).</summary>
+    void Quit();
 
     /// <summary>Erases <paramref name="old"/> and types <paramref name="new"/>, passing each step to <paramref name="set"/>.</summary>
     Task TypeSwap(string old, string @new, Action<string> set);

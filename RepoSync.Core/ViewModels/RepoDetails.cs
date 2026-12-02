@@ -48,7 +48,7 @@ public sealed class PackageRow : ObservableObject
 }
 
 /// <summary>One project file of the selected repo and how Pack treats it.</summary>
-public sealed class ProjectRow(string project, string kind, string package, string version, string packAs, string why, string fullPath = "") : ObservableObject
+public sealed class ProjectRow(string project, string kind, string package, string version, string packAs, string why, string fullPath = "", RepoItem? repo = null) : ObservableObject
 {
     string _result = "";
     bool _building;
@@ -60,6 +60,8 @@ public sealed class ProjectRow(string project, string kind, string package, stri
     public string PackAs { get; } = packAs;
     public string Why { get; } = why;
     public string FullPath { get; } = fullPath;
+    /// <summary>The repo the project belongs to (what Upgrade pulls).</summary>
+    public RepoItem? Repo { get; } = repo;
 
     /// <summary>An application (Exe / WinExe): the projects that get a Rebuild button.</summary>
     public bool IsApp => Kind == "Executable";

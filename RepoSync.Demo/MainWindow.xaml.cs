@@ -159,6 +159,8 @@ public partial class MainWindow : Window, IViewServices
     }
 
     // Opens in the app registered for .sln/.slnx.
+    void IViewServices.Quit() => Application.Current.Shutdown();
+
     void IViewServices.OpenPath(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
     Task IViewServices.TypeSwap(string old, string @new, Action<string> set) => GridAnimations.TypeSwap(old, @new, set);
