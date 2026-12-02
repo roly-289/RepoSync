@@ -16,13 +16,19 @@ public static partial class PackageCollector
     /// The version a project is packed as: a "-local" label (UIKit's default for a local build) is dropped, so 2.0.0-local is
     /// packed as the release 2.0.0. Other labels (beta, rc…) are intentional and kept.
     /// </summary>
-    internal static NuGetVersion ReleaseVersion(NuGetVersion v) =>
-        v.IsPrerelease && v.Release.Equals("local", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(v.Metadata)
-            ? new NuGetVersion(v.Version) : v;
-
-    private static ProjectInfo DropLocal(ProjectInfo p)
+    internal static NuGetVersion PackVersion(NuGetVersion v, bool local)
     {
-        var v = ReleaseVersion(p.Version);
+        if (local) // a local build: 2.0.0 is packed as 2.0.0-local; a version that has a label already is kept
+            return v.IsPrerelease || v.IsLegacyVersion ? v : new NuGetVersion(v.Major, v.Minor, v.Patch, "local");
+        return IsLocalLabel(v) ? new NuGetVersion(v.Version) : v;
+    }
+
+    internal static bool IsLocalLabel(NuGetVersion v) =>
+        v.IsPrerelease && v.Release.Equals("local", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(v.Metadata);
+
+    private static ProjectInfo ApplySuffix(ProjectInfo p, bool local)
+    {
+        var v = PackVersion(p.Version, local);
         return ReferenceEquals(v, p.Version) ? p : p with { Version = v, Stripped = true };
     }
 
@@ -33,7 +39,7 @@ public static partial class PackageCollector
     // Reads every project and decides which ones should be packed. Changes nothing on disk.
     private static async Task<(List<PackPlan> Plans, int Projects, int MsBuildReads)> PlanProjectsAsync(
         IReadOnlyList<string> projectFiles, IReadOnlyDictionary<string, NuGetVersion> existing,
-        bool includeNewProjects, bool librariesOnly, List<string> warnings, IProgress<string> progress)
+        bool includeNewProjects, bool librariesOnly, List<string> warnings, IProgress<string> progress, bool localSuffix = false)
     {
         var files = projectFiles.Order(StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -60,13 +66,13 @@ public static partial class PackageCollector
         {
             if (error is not null) warnings.Add(error);
             else if (read!.Outcome == FastProjectReader.Outcome.Read)
-                projects.Add(DropLocal(new ProjectInfo(read.Id, read.Version!, file, Confirmed: false)));
+                projects.Add(ApplySuffix(new ProjectInfo(read.Id, read.Version!, file, Confirmed: false), localSuffix));
             else if (read.Outcome == FastProjectReader.Outcome.NeedsMsBuild)
                 uncertain.Add(file);
         }
 
         // Pass 2: ask MSBuild about the uncertain ones.
-        projects.AddRange((await ReadWithMsBuildAsync(uncertain, librariesOnly, warnings, progress)).Select(DropLocal));
+        projects.AddRange((await ReadWithMsBuildAsync(uncertain, librariesOnly, warnings, progress)).Select(p => ApplySuffix(p, localSuffix)));
 
         // Pass 3: MSBuild has the final say before anything is packed. Check every project
         // sharing an ID with a pack candidate, so duplicate detection is accurate too.
@@ -80,7 +86,7 @@ public static partial class PackageCollector
             .Where(p => !p.Confirmed)
             .ToList();
         var pathsToConfirm = toConfirm.Select(p => p.Path).ToList();
-        var confirmed = (await ReadWithMsBuildAsync(pathsToConfirm, librariesOnly, warnings, progress)).Select(DropLocal).ToList();
+        var confirmed = (await ReadWithMsBuildAsync(pathsToConfirm, librariesOnly, warnings, progress)).Select(p => ApplySuffix(p, localSuffix)).ToList();
         projects = projects.Except(toConfirm).Concat(confirmed).ToList();
 
         var plans = new List<PackPlan>();
@@ -153,7 +159,7 @@ public static partial class PackageCollector
     /// </summary>
     public static async Task<RepoPackScan> ScanRepoAsync(
         string repoFolder, string feedFolder, IReadOnlyDictionary<string, NuGetVersion> feed,
-        bool includeNewProjects, bool librariesOnly = true)
+        bool includeNewProjects, bool librariesOnly = true, bool localSuffix = false)
     {
         var repo = Normalize(repoFolder);
         var target = Normalize(feedFolder);
@@ -162,13 +168,13 @@ public static partial class PackageCollector
 
         var scan = FileScanner.Scan(repo, target, warnings, quiet);
         var (plans, _, _) = await PlanProjectsAsync(
-            scan.Projects, feed, includeNewProjects, librariesOnly, warnings, quiet);
+            scan.Projects, feed, includeNewProjects, librariesOnly, warnings, quiet, localSuffix);
 
         // Packages already built into the repo's bin folders and newer than the feed: collected as they are.
         var built = ReadAll(scan.Packages.Where(f => !IsSymbolsPackage(f)), warnings)
             .GroupBy(p => (Id: p.Id.ToUpperInvariant(), p.Version))
             .Select(g => g.MaxBy(p => p.Modified)!)
-            .Where(p => ReleaseVersion(p.Version) == p.Version) // a -local build is not collected: the project is packed as a release instead
+            .Where(p => localSuffix || !IsLocalLabel(p.Version)) // unless local builds are wanted, a -local package is not collected: the project is packed as a release instead
             .Where(p => feed.TryGetValue(p.Id, out var cur) ? p.Version > cur : includeNewProjects)
             .ToList();
         var builtKeys = built.Select(p => (p.Id.ToUpperInvariant(), p.Version)).ToHashSet();

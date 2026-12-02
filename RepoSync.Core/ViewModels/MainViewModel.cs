@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _writeToken = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag;
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix;
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -37,6 +37,8 @@ public sealed class MainViewModel : ObservableObject
     public bool ShowGraph { get => _showGraph; set { if (Set(ref _showGraph, value)) Save(); } }
     /// <summary>After an update or a merge, tag any commit where the project version changed (see <see cref="GitRelease.AutoTag"/>).</summary>
     public bool AutoTag { get => _autoTag; set { if (Set(ref _autoTag, value)) Save(); } }
+    /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
+    public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
     public bool DryRun { get => _dryRun; set => Set(ref _dryRun, value); }
@@ -126,6 +128,7 @@ public sealed class MainViewModel : ObservableObject
         _includeNew = st.IncludeNewLibraries;
         _showGraph = st.ShowGraph;
         _autoTag = st.AutoTag;
+        _localSuffix = st.LocalSuffix;
         _graphBottom = st.GraphBottomWhenVertical;
         _scanRoot = _folder;
         ShowSaved(st.LastSaved);
@@ -193,7 +196,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, PublishToken = WriteToken, Repos = Repos.ToList(),
             };
             _save(st);
@@ -524,11 +527,12 @@ public sealed class MainViewModel : ObservableObject
 
         r.SetPack(PackPhase.Scanning);
         var includeNew = IncludeNew;
+        var local = LocalSuffix;
         await _scanGate.WaitAsync();
         try
         {
             if (gen != r.ScanGen) return;
-            var scan = await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNew));
+            var scan = await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNew, localSuffix: local));
             if (gen != r.ScanGen) return; // the repo changed while we were scanning; a newer scan is on its way
             r.SetPack(scan.Candidates.Count > 0 ? PackPhase.Ready : PackPhase.None, scan.Candidates);
         }
@@ -561,7 +565,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 var dir = RepoFolder(r);
                 var feed = _feed; var feedPath = _feedPath;
-                candidates = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNewProjects: true))).Candidates.ToList();
+                candidates = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNewProjects: true, localSuffix: LocalSuffix))).Candidates.ToList();
                 if (candidates.Count == 0) { r.Status = "OK — no library projects to pack"; return; }
                 r.SetPack(PackPhase.Packing, candidates);
             }

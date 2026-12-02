@@ -84,7 +84,14 @@ public sealed class PackTests : IDisposable
     [InlineData("1.2.0-beta.1", "1.2.0-beta.1")]   // intentional labels are kept
     [InlineData("1.2.0-local.5", "1.2.0-local.5")]
     public void Only_the_local_label_is_dropped_when_packing(string version, string expected) =>
-        Assert.Equal(NuGetVersion.Parse(expected), PackageCollector.ReleaseVersion(NuGetVersion.Parse(version)));
+        Assert.Equal(NuGetVersion.Parse(expected), PackageCollector.PackVersion(NuGetVersion.Parse(version), local: false));
+
+    [Theory]
+    [InlineData("2.0.0", "2.0.0-local")]
+    [InlineData("2.0.0-local", "2.0.0-local")]
+    [InlineData("1.2.0-beta.1", "1.2.0-beta.1")]   // already labelled: kept
+    public void With_local_builds_on_a_release_version_gets_the_local_label(string version, string expected) =>
+        Assert.Equal(NuGetVersion.Parse(expected), PackageCollector.PackVersion(NuGetVersion.Parse(version), local: true));
 
     [Fact]
     public async Task A_local_build_in_bin_is_not_collected()
@@ -93,6 +100,15 @@ public sealed class PackTests : IDisposable
         Bin("A", "2.0.0-local");
         var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, await PackageCollector.LoadFeedAsync(Feed), includeNewProjects: true);
         Assert.Empty(scan.Candidates);
+    }
+
+    [Fact]
+    public async Task A_local_build_in_bin_is_collected_when_local_builds_are_wanted()
+    {
+        Nupkg(Feed, "A", "1.0.0");
+        Bin("A", "2.0.0-local");
+        var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, await PackageCollector.LoadFeedAsync(Feed), includeNewProjects: false, localSuffix: true);
+        Assert.Equal("2.0.0-local", Assert.Single(scan.Candidates).Version);
     }
 
     [Fact]

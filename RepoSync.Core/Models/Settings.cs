@@ -14,6 +14,7 @@ public class Settings
     public bool IncludeNewLibraries { get; set; }
     public bool ShowGraph { get; set; } = true;
     public bool AutoTag { get; set; }
+    public bool LocalSuffix { get; set; } // pack as x.y.z-local
     public bool GraphBottomWhenVertical { get; set; }
     public DateTime? LastSaved { get; set; }
     public List<RepoItem> Repos { get; set; } = new();

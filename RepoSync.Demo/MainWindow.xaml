@@ -31,6 +31,7 @@
     <sys:String x:Key="TxtGraphBottom">Graph at bottom when vertical</sys:String>
     <sys:String x:Key="TxtDryRun">Dry run</sys:String>
     <sys:String x:Key="TxtAutoTag">Auto-tag</sys:String>
+    <sys:String x:Key="TxtLocal">Add -local suffix</sys:String>
     <sys:String x:Key="TxtFeed">NuGet feed:</sys:String>
     <sys:String x:Key="TxtIncludeNew">Include libraries not yet in feed</sys:String>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
@@ -71,6 +72,7 @@
       <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
       <ComboBox x:Name="ThemeBox" Width="90" SelectedItem="{Binding Theme}"/>
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
+      <CheckBox x:Name="LocalBox" IsChecked="{Binding LocalSuffix}" Content="{DynamicResource TxtLocal}" ToolTip="Pack as local builds (x.y.z-local). Off (default): a -local label is dropped, so the package is the release x.y.z" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="AutoTagBox" IsChecked="{Binding AutoTag}" Content="{DynamicResource TxtAutoTag}" ToolTip="After an update or merge, tag any commit where the project version (&lt;Version&gt;) changed, as v&lt;version&gt;, and push the tag" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the commit graph (on the right)" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the commit graph under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0"/>

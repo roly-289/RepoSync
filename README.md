@@ -65,7 +65,8 @@ Clicking **Pack** runs `dotnet pack -c Release` for each project and moves the `
 
 A `-local` version label (UIKit's default for a local build) is dropped when packing: `2.0.0-local` is packed as the release
 `2.0.0` (the plain version is passed to `dotnet pack`), and a `-local` package built into `bin` is not collected. Other labels
-such as `-beta` are kept.
+such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instead: `2.0.0` is packed as `2.0.0-local`
+(and `-local` packages built into `bin` are collected). It is off by default.
 
 ### Publish
 
