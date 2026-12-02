@@ -72,7 +72,7 @@ such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instea
 
 **Publish** pushes the newest feed version of each package from the repo's library projects to the GitHub Packages NuGet
 registry of the profile (`https://nuget.pkg.github.com/<profile>/index.json`). Versions GitHub already has are skipped.
-Put a **write token** (classic, `write:packages`) in the *Write token* box; if it is empty the main token is used.
+Use a classic token with `write:packages` (and `read:packages`) in the *Token* box; it is used for Publish too.
 The token is read by `dotnet` from an environment variable through a temporary NuGet.config, so it never appears on a
 command line. Add `<RepositoryUrl>` to the projects to link each package to its repo.
 
@@ -119,7 +119,7 @@ machine or account.
 
 ### Token permissions
 
-The token is used to list repos. (Publish uses the separate write token, if you set one.) A fine-grained token needs **Metadata: Read-only**, with the right *Resource
+The token is used to list repos. A fine-grained token needs **Metadata: Read-only**, with the right *Resource
 owner* (an organisation for org repos) and access to the repos you want. Cloning and pulling use your git login.
 
 ### Which account does git use?
