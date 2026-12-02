@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true;
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true; string _paneMode = "Graph";
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -72,6 +72,13 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>What the Details pane shows for <see cref="SelectedRepo"/>.</summary>
     public RepoDetails Details { get; } = new();
+
+    /// <summary>What the side pane shows: "Graph", "Details" or "Both".</summary>
+    public string PaneMode
+    {
+        get => _paneMode;
+        set { if (value is "Graph" or "Details" or "Both" && Set(ref _paneMode, value)) { DetailsActive = value != "Graph"; Save(); } }
+    }
 
     bool _detailsActive;
     /// <summary>True while the Details tab is showing (set by the view): the repo is only analysed when someone is looking.</summary>
@@ -142,6 +149,8 @@ public sealed class MainViewModel : ObservableObject
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
         _rowButtons = st.RowButtons;
+        _paneMode = st.PaneMode is "Details" or "Both" ? st.PaneMode : "Graph";
+        _detailsActive = _paneMode != "Graph";
         _graphBottom = st.GraphBottomWhenVertical;
         _scanRoot = _folder;
         ShowSaved(st.LastSaved);
@@ -210,7 +219,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(),
             };
             _save(st);

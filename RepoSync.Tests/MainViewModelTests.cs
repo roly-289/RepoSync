@@ -346,3 +346,21 @@ public sealed class DetailsTests : IDisposable
         Assert.False(saved[^1].RowButtons);
     }
 }
+
+public sealed class PaneModeTests
+{
+    [Fact]
+    public void Pane_mode_is_saved_and_details_are_only_read_when_shown()
+    {
+        var saved = new List<Settings>();
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings(), saved.Add);
+        Assert.Equal(("Graph", false), (vm.PaneMode, vm.DetailsActive));
+        vm.PaneMode = "Both";
+        Assert.True(vm.DetailsActive);
+        Assert.Equal("Both", saved[^1].PaneMode);
+        vm.PaneMode = "Graph";
+        Assert.False(vm.DetailsActive);
+        vm.PaneMode = "nonsense";
+        Assert.Equal("Graph", vm.PaneMode);
+    }
+}

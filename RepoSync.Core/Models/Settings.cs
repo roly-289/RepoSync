@@ -13,6 +13,7 @@ public class Settings
     public string Theme { get; set; } = "Dark"; // System | Light | Dark
     public bool IncludeNewLibraries { get; set; }
     public bool ShowGraph { get; set; } = true;
+    public string PaneMode { get; set; } = "Graph"; // side pane: Graph, Details or Both
     public bool AutoTag { get; set; }
     public bool RowButtons { get; set; } = true; // Update / Pack / Open / Publish on every row
     public bool LocalSuffix { get; set; } // pack as x.y.z-local

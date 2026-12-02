@@ -50,17 +50,29 @@ public partial class MainWindow : Window, IViewServices
         SizeChanged += (_, _) => { var tall = ActualHeight > ActualWidth; if (tall != _compact) ApplyCompact(tall); };
 
         ApplyRowButtons();
+        ApplyPaneMode();
         FolderBox.LostFocus += (_, _) => _vm.FolderCommitted();
         FeedBox.LostFocus += (_, _) => _vm.FeedCommitted();
         Loaded += (_, _) => _ = _vm.StartAsync();
         Closing += (_, _) => _vm.Shutdown();
     }
 
-    // The Details tab is only analysed while it is showing.
-    void PaneTabs_SelectionChanged(object s, SelectionChangedEventArgs e)
+    // Graph, Details or both in the side pane; Details is only analysed while it is showing.
+    void PaneMode_Checked(object s, RoutedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, GraphPanel)) return; // a grid inside a tab raises this too
-        _vm.DetailsActive = ReferenceEquals(GraphPanel.SelectedItem, DetailsTab);
+        if (_vm == null) return;
+        _vm.PaneMode = PaneDetails.IsChecked == true ? "Details" : PaneBoth.IsChecked == true ? "Both" : "Graph";
+        ApplyPaneMode();
+    }
+
+    void ApplyPaneMode()
+    {
+        var mode = _vm.PaneMode;
+        GraphArea.Visibility = mode == "Details" ? Visibility.Collapsed : Visibility.Visible;
+        DetailsArea.Visibility = mode == "Graph" ? Visibility.Collapsed : Visibility.Visible;
+        GraphRow.Height = mode == "Details" ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        DetailsRow.Height = mode == "Graph" ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        (mode == "Details" ? PaneDetails : mode == "Both" ? PaneBoth : PaneGraph).IsChecked = true;
     }
 
     // Update / Pack / Open / Publish are the four button columns after Last commit; the Details pane has the same buttons.

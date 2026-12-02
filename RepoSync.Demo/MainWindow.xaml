@@ -178,16 +178,22 @@
       </DataGrid.Columns>
     </DataGrid>
     <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns"/>
-    <TabControl x:Name="GraphPanel" Grid.Column="2" SelectionChanged="PaneTabs_SelectionChanged">
-      <TabItem Header="Graph">
+    <Grid x:Name="GraphPanel" Grid.Column="2">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition x:Name="GraphRow" Height="*"/><RowDefinition x:Name="DetailsRow" Height="*"/></Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" Margin="4,0,0,4">
+        <RadioButton x:Name="PaneGraph" GroupName="Pane" Content="Graph" Margin="0,0,12,0" Checked="PaneMode_Checked"/>
+        <RadioButton x:Name="PaneDetails" GroupName="Pane" Content="Details" Margin="0,0,12,0" Checked="PaneMode_Checked"/>
+        <RadioButton x:Name="PaneBoth" GroupName="Pane" Content="Both" Checked="PaneMode_Checked"/>
+      </StackPanel>
+      <Grid x:Name="GraphArea" Grid.Row="1">
         <DockPanel>
           <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,6,0,4" Foreground="Gray" Text="{Binding GraphInfo}"/>
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <bk:BranchGraphView x:Name="Graph" RowHeight="24"/>
           </ScrollViewer>
         </DockPanel>
-      </TabItem>
-      <TabItem Header="Details" x:Name="DetailsTab">
+      </Grid>
+      <Grid x:Name="DetailsArea" Grid.Row="2">
         <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Details}">
           <StackPanel Margin="8">
             <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -244,8 +250,8 @@
             </ItemsControl>
           </StackPanel>
         </ScrollViewer>
-      </TabItem>
-    </TabControl>
+      </Grid>
+    </Grid>
     </Grid>
     <WrapPanel Grid.Row="3" Margin="0,0,0,8">
       <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Command="{Binding SelectAllCommand}"/>
