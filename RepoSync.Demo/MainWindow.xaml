@@ -213,36 +213,42 @@
             <TextBlock Text="Packages" FontWeight="SemiBold" Margin="0,4,0,4"/>
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Versions of each library package: in the project, as Pack would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>
-            <DataGrid x:Name="PackagesGrid" ItemsSource="{Binding Packages}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" MaxHeight="260"
-                      ScrollViewer.VerticalScrollBarVisibility="Auto">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Package" Binding="{Binding Id}"/>
-                <DataGridTextColumn Header="Project" Binding="{Binding ProjectVersion}"/>
-                <DataGridTextColumn Header="Packs as" Binding="{Binding PackAs}"/>
-                <DataGridTextColumn Header="In bin" Binding="{Binding Built}"/>
-                <DataGridTextColumn Header="NuGet feed" Binding="{Binding Feed}"/>
-                <DataGridTextColumn Header="GitHub" Binding="{Binding GitHub}"/>
-                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
-              </DataGrid.Columns>
-            </DataGrid>
+            <ItemsControl ItemsSource="{Binding Packages}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Project " Foreground="Gray"/><Run Text="{Binding ProjectVersion, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Packs as " Foreground="Gray"/><Run Text="{Binding PackAs, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Bin " Foreground="Gray"/><Run Text="{Binding Built, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="NuGet " Foreground="Gray"/><Run Text="{Binding Feed, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHub, Mode=OneWay}"/></TextBlock>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <TextBlock Text="Projects" FontWeight="SemiBold" Margin="0,12,0,4"/>
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Pack treats a project as a library when it is an SDK-style project that is packable (IsPackable is not false), is not a test project (no Microsoft.NET.Test.Sdk), and is not an application (OutputType Exe or WinExe, unless PackAsTool). Two projects with one package ID are both skipped."/>
-            <DataGrid x:Name="ProjectsGrid" ItemsSource="{Binding Projects}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" MaxHeight="260"
-                      ScrollViewer.VerticalScrollBarVisibility="Auto">
-              <DataGrid.Columns>
-                <DataGridTextColumn Header="Project" Binding="{Binding Project}"/>
-                <DataGridTextColumn Header="Kind" Binding="{Binding Kind}"/>
-                <DataGridTextColumn Header="Package" Binding="{Binding Package}"/>
-                <DataGridTextColumn Header="Version" Binding="{Binding Version}"/>
-                <DataGridTextColumn Header="Why" Binding="{Binding Why}" Width="*">
-                  <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
-                </DataGridTextColumn>
-              </DataGrid.Columns>
-            </DataGrid>
+            <ItemsControl ItemsSource="{Binding Projects}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Project}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Kind " Foreground="Gray"/><Run Text="{Binding Kind, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Package " Foreground="Gray"/><Run Text="{Binding Package, Mode=OneWay}"/></TextBlock>
+                      <TextBlock Margin="0,0,12,0"><Run Text="Version " Foreground="Gray"/><Run Text="{Binding Version, Mode=OneWay}"/></TextBlock>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Why}" Foreground="Gray" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <TextBlock Text="Notes" FontWeight="SemiBold" Margin="0,12,0,4"/>
             <ItemsControl ItemsSource="{Binding Notes}">

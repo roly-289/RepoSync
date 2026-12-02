@@ -31,8 +31,6 @@ public partial class MainWindow : Window, IViewServices
         ThemeBox.SelectedItem = _vm.Theme;
         ApplyTheme();
         InstallGridTheme();
-        GridTheme.Install(PackagesGrid);
-        GridTheme.Install(ProjectsGrid);
         Graph.Tree = _vm.GraphTree;
         _vm.PropertyChanged += (_, e) =>
         {
