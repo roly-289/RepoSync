@@ -77,6 +77,24 @@ public sealed class PackTests : IDisposable
         Assert.Equal("(none)", c.ExistingVersion);
     }
 
+    [Theory]
+    [InlineData("2.0.0-local", "2.0.0")]
+    [InlineData("1.2.0-LOCAL", "1.2.0")]
+    [InlineData("1.2.3", "1.2.3")]
+    [InlineData("1.2.0-beta.1", "1.2.0-beta.1")]   // intentional labels are kept
+    [InlineData("1.2.0-local.5", "1.2.0-local.5")]
+    public void Only_the_local_label_is_dropped_when_packing(string version, string expected) =>
+        Assert.Equal(NuGetVersion.Parse(expected), PackageCollector.ReleaseVersion(NuGetVersion.Parse(version)));
+
+    [Fact]
+    public async Task A_local_build_in_bin_is_not_collected()
+    {
+        Nupkg(Feed, "A", "1.0.0");
+        Bin("A", "2.0.0-local");
+        var scan = await PackageCollector.ScanRepoAsync(Repo, Feed, await PackageCollector.LoadFeedAsync(Feed), includeNewProjects: true);
+        Assert.Empty(scan.Candidates);
+    }
+
     [Fact]
     public async Task Pack_collects_a_built_package_into_the_feed()
     {

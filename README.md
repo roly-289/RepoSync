@@ -63,6 +63,10 @@ Pack stays enabled when nothing is ahead of the feed: clicking it then packs lib
 
 Clicking **Pack** runs `dotnet pack -c Release` for each project and moves the `.nupkg` into the feed.
 
+A `-local` version label (UIKit's default for a local build) is dropped when packing: `2.0.0-local` is packed as the release
+`2.0.0` (the plain version is passed to `dotnet pack`), and a `-local` package built into `bin` is not collected. Other labels
+such as `-beta` are kept.
+
 ### Publish
 
 **Publish** pushes the newest feed version of each package from the repo's library projects to the GitHub Packages NuGet

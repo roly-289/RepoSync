@@ -8,8 +8,23 @@ namespace NuGetCollector;
 
 public static partial class PackageCollector
 {
+    // Stripped: the "-local" label was dropped from Version, so the pack must be told the version to use.
     private sealed record ProjectInfo(
-        string Id, NuGetVersion Version, string Path, bool Confirmed);
+        string Id, NuGetVersion Version, string Path, bool Confirmed, bool Stripped = false);
+
+    /// <summary>
+    /// The version a project is packed as: a "-local" label (UIKit's default for a local build) is dropped, so 2.0.0-local is
+    /// packed as the release 2.0.0. Other labels (beta, rc…) are intentional and kept.
+    /// </summary>
+    internal static NuGetVersion ReleaseVersion(NuGetVersion v) =>
+        v.IsPrerelease && v.Release.Equals("local", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(v.Metadata)
+            ? new NuGetVersion(v.Version) : v;
+
+    private static ProjectInfo DropLocal(ProjectInfo p)
+    {
+        var v = ReleaseVersion(p.Version);
+        return ReferenceEquals(v, p.Version) ? p : p with { Version = v, Stripped = true };
+    }
 
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(10);
 
@@ -45,13 +60,13 @@ public static partial class PackageCollector
         {
             if (error is not null) warnings.Add(error);
             else if (read!.Outcome == FastProjectReader.Outcome.Read)
-                projects.Add(new ProjectInfo(read.Id, read.Version!, file, Confirmed: false));
+                projects.Add(DropLocal(new ProjectInfo(read.Id, read.Version!, file, Confirmed: false)));
             else if (read.Outcome == FastProjectReader.Outcome.NeedsMsBuild)
                 uncertain.Add(file);
         }
 
         // Pass 2: ask MSBuild about the uncertain ones.
-        projects.AddRange(await ReadWithMsBuildAsync(uncertain, librariesOnly, warnings, progress));
+        projects.AddRange((await ReadWithMsBuildAsync(uncertain, librariesOnly, warnings, progress)).Select(DropLocal));
 
         // Pass 3: MSBuild has the final say before anything is packed. Check every project
         // sharing an ID with a pack candidate, so duplicate detection is accurate too.
@@ -65,7 +80,7 @@ public static partial class PackageCollector
             .Where(p => !p.Confirmed)
             .ToList();
         var pathsToConfirm = toConfirm.Select(p => p.Path).ToList();
-        var confirmed = await ReadWithMsBuildAsync(pathsToConfirm, librariesOnly, warnings, progress);
+        var confirmed = (await ReadWithMsBuildAsync(pathsToConfirm, librariesOnly, warnings, progress)).Select(DropLocal).ToList();
         projects = projects.Except(toConfirm).Concat(confirmed).ToList();
 
         var plans = new List<PackPlan>();
@@ -153,6 +168,7 @@ public static partial class PackageCollector
         var built = ReadAll(scan.Packages.Where(f => !IsSymbolsPackage(f)), warnings)
             .GroupBy(p => (Id: p.Id.ToUpperInvariant(), p.Version))
             .Select(g => g.MaxBy(p => p.Modified)!)
+            .Where(p => ReleaseVersion(p.Version) == p.Version) // a -local build is not collected: the project is packed as a release instead
             .Where(p => feed.TryGetValue(p.Id, out var cur) ? p.Version > cur : includeNewProjects)
             .ToList();
         var builtKeys = built.Select(p => (p.Id.ToUpperInvariant(), p.Version)).ToHashSet();
@@ -163,7 +179,7 @@ public static partial class PackageCollector
             .Concat(plans
                 .Where(p => !builtKeys.Contains((p.Project.Id.ToUpperInvariant(), p.Project.Version))) // already built: collect it instead
                 .Select(p => new PackCandidate(p.Project.Id, p.Project.Version.ToNormalizedString(),
-                    p.Current?.ToNormalizedString() ?? "(none)", p.Project.Path)))
+                    p.Current?.ToNormalizedString() ?? "(none)", p.Project.Path, ForceVersion: p.Project.Stripped)))
             .OrderBy(c => c.Id, StringComparer.OrdinalIgnoreCase).ThenBy(c => NuGetVersion.Parse(c.Version))
             .ToList();
         return new RepoPackScan(candidates, warnings.Distinct().ToList());
@@ -196,7 +212,7 @@ public static partial class PackageCollector
             progress?.Report($"Packing {c.Id} {c.Version}...");
             try
             {
-                var project = new ProjectInfo(c.Id, NuGetVersion.Parse(c.Version), c.ProjectPath, Confirmed: true);
+                var project = new ProjectInfo(c.Id, NuGetVersion.Parse(c.Version), c.ProjectPath, Confirmed: true, Stripped: c.ForceVersion);
                 await PackAndMoveAsync(project, target, warnings);
                 status = "Packed and moved";
             }
@@ -280,7 +296,9 @@ public static partial class PackageCollector
             // With GeneratePackageOnBuild on, "dotnet pack" may not build first.
             await RunDotNetAsync(project.Path,
                 "pack", project.Path, "-c", "Release", "-o", staging,
-                "-p:GeneratePackageOnBuild=false");
+                "-p:GeneratePackageOnBuild=false",
+                project.Stripped ? $"-p:Version={project.Version.ToNormalizedString()}" : "-p:Unused=1",
+                project.Stripped ? $"-p:PackageVersion={project.Version.ToNormalizedString()}" : "-p:Unused=1");
 
             var package = Directory.GetFiles(staging, "*.nupkg")
                 .Where(file => !IsSymbolsPackage(file))
