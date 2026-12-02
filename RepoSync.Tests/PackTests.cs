@@ -163,3 +163,111 @@ public sealed class PackTests : IDisposable
         Assert.DoesNotContain("token-123", r.Status);
     }
 }
+
+public sealed class AnalysisTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncAnalysis-" + Guid.NewGuid().ToString("N"));
+    string Repo => Path.Combine(_root, "repo");
+    string Feed => Path.Combine(_root, "feed");
+
+    public AnalysisTests() { Directory.CreateDirectory(Repo); Directory.CreateDirectory(Feed); }
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    string Project(string name, string properties, string items = "")
+    {
+        var dir = Path.Combine(Repo, name);
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, name + ".csproj");
+        File.WriteAllText(path, $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework>{properties}</PropertyGroup>{items}</Project>");
+        return path;
+    }
+
+    static readonly IReadOnlyDictionary<string, NuGetVersion> NoFeed = new Dictionary<string, NuGetVersion>();
+
+    [Fact]
+    public async Task Explains_why_each_project_is_or_is_not_a_library()
+    {
+        Project("Lib", "<Version>1.2.0</Version>");
+        Project("App", "<OutputType>Exe</OutputType>");
+        Project("Off", "<IsPackable>false</IsPackable>");
+        Project("Tests", "", "<ItemGroup><PackageReference Include=\"Microsoft.NET.Test.Sdk\" Version=\"17.0.0\" /></ItemGroup>");
+
+        var a = await PackageCollector.AnalyseRepoAsync(Repo, Feed, NoFeed, includeNewProjects: true);
+
+        string Kind(string n) => a.Projects.Single(p => Path.GetFileNameWithoutExtension(p.Path) == n).Kind;
+        Assert.Equal("Library", Kind("Lib"));
+        Assert.Equal("Executable", Kind("App"));
+        Assert.Equal("Not packable", Kind("Off"));
+        Assert.Equal("Not packable", Kind("Tests"));
+        var lib = a.Projects.Single(p => p.Kind == "Library");
+        Assert.Equal(("Lib", "1.2.0", "1.2.0"), (lib.Id, lib.Version, lib.PackVersion));
+        Assert.Contains("IsPackable is false", a.Projects.Single(p => p.Path.EndsWith("Off.csproj")).Why);
+        Assert.Contains("test project", a.Projects.Single(p => p.Path.EndsWith("Tests.csproj")).Why);
+        Assert.Contains("Exe or WinExe", a.Projects.Single(p => p.Path.EndsWith("App.csproj")).Why);
+    }
+
+    [Fact]
+    public async Task Pack_version_follows_the_local_label_setting()
+    {
+        Project("Lib", "<Version>2.0.0-local</Version>");
+        Assert.Equal("2.0.0", (await PackageCollector.AnalyseRepoAsync(Repo, Feed, NoFeed, true)).Projects.Single().PackVersion);
+        Assert.Equal("2.0.0-local", (await PackageCollector.AnalyseRepoAsync(Repo, Feed, NoFeed, true, localSuffix: true)).Projects.Single().PackVersion);
+    }
+
+    [Fact]
+    public async Task Two_projects_with_one_package_id_are_flagged()
+    {
+        Project("A", "<PackageId>Same</PackageId>");
+        Project("B", "<PackageId>Same</PackageId>");
+        var a = await PackageCollector.AnalyseRepoAsync(Repo, Feed, NoFeed, true);
+        Assert.All(a.Projects, p => Assert.Equal("Library (duplicate ID)", p.Kind));
+    }
+
+    [Fact]
+    public async Task Lists_packages_built_into_bin_and_the_pack_candidates()
+    {
+        Project("Lib", "<Version>1.2.0</Version>");
+        var bin = Path.Combine(Repo, "Lib", "bin", "Release");
+        Directory.CreateDirectory(bin);
+        using (var zip = ZipFile.Open(Path.Combine(bin, "Lib.1.1.0.nupkg"), ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Lib.nuspec").Open()))
+            w.Write("<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Lib</id><version>1.1.0</version></metadata></package>");
+
+        var a = await PackageCollector.AnalyseRepoAsync(Repo, Feed, NoFeed, true);
+
+        Assert.Equal("1.1.0", Assert.Single(a.BuiltPackages).Version.ToNormalizedString());
+        Assert.Contains(a.Candidates, c => c.Id == "Lib" && c.Version == "1.2.0");
+    }
+}
+
+public class PackageRowTests
+{
+    static NuGetVersion? V(string? s) => s == null ? null : NuGetVersion.Parse(s);
+
+    [Theory]
+    [InlineData("1.0.0", null, null, false, "Not in the feed: Pack makes the first package")]
+    [InlineData("1.1.0", "1.0.0", null, false, "Ahead of the feed: Pack")]
+    [InlineData("1.0.0", "1.0.0", null, false, "In the feed")]
+    [InlineData("0.9.0", "1.0.0", null, false, "The project is behind the feed")]
+    [InlineData("1.0.0", "1.0.0", null, true, "Not on GitHub: Publish")]
+    [InlineData("1.0.0", "1.0.0", "0.9.0", true, "Feed is ahead of GitHub: Publish")]
+    [InlineData("1.0.0", "1.0.0", "1.0.0", true, "Up to date")]
+    [InlineData("1.0.0", "1.0.0", "1.1.0", true, "GitHub is ahead of the feed")]
+    public void Status_says_what_needs_doing(string pack, string? feed, string? github, bool known, string expected) =>
+        Assert.Equal(expected, PackageRow.Describe(V(pack), V(feed), V(github), known));
+
+    [Fact]
+    public void GitHub_column_shows_the_newest_version_and_count_or_why_it_is_unknown()
+    {
+        var row = new PackageRow { Id = "A", PackVersion = V("1.0.0"), FeedVersion = V("1.0.0") };
+        Assert.Equal("…", row.GitHub);                                 // not looked up yet
+        row.SetGitHub([V("1.0.0")!, V("1.2.0")!], null);
+        Assert.Equal("1.2.0  (2)", row.GitHub);
+        row.SetGitHub([], null);
+        Assert.Equal("—", row.GitHub);
+        Assert.Equal("Not on GitHub: Publish", row.Status);
+        row.SetGitHub(null, "no token");
+        Assert.Equal("? (no token)", row.GitHub);
+        Assert.Equal("In the feed", row.Status);
+    }
+}

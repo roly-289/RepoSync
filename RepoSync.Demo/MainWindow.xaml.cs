@@ -33,6 +33,8 @@ public partial class MainWindow : Window, IViewServices
         ThemeBox.SelectedItem = _vm.Theme;
         ApplyTheme();
         InstallGridTheme();
+        GridTheme.Install(PackagesGrid);
+        GridTheme.Install(ProjectsGrid);
         Graph.Tree = _vm.GraphTree;
         _vm.PropertyChanged += (_, e) =>
         {
@@ -41,6 +43,7 @@ public partial class MainWindow : Window, IViewServices
                 case nameof(MainViewModel.Theme): ApplyTheme(); break;
                 case nameof(MainViewModel.ShowGraph) or nameof(MainViewModel.GraphBottom): ApplyLayout(); break;
                 case nameof(MainViewModel.GraphTree): Graph.Tree = _vm.GraphTree; break;
+                case nameof(MainViewModel.RowButtons): ApplyRowButtons(); break;
             }
         };
 
@@ -48,10 +51,25 @@ public partial class MainWindow : Window, IViewServices
         ApplyCompact(false);
         SizeChanged += (_, _) => { var tall = ActualHeight > ActualWidth; if (tall != _compact) ApplyCompact(tall); };
 
+        ApplyRowButtons();
         FolderBox.LostFocus += (_, _) => _vm.FolderCommitted();
         FeedBox.LostFocus += (_, _) => _vm.FeedCommitted();
         Loaded += (_, _) => _ = _vm.StartAsync();
         Closing += (_, _) => _vm.Shutdown();
+    }
+
+    // The Details tab is only analysed while it is showing.
+    void PaneTabs_SelectionChanged(object s, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, GraphPanel)) return; // a grid inside a tab raises this too
+        _vm.DetailsActive = ReferenceEquals(GraphPanel.SelectedItem, DetailsTab);
+    }
+
+    // Update / Pack / Open / Publish are the four button columns after Last commit; the Details pane has the same buttons.
+    void ApplyRowButtons()
+    {
+        for (int i = 4; i <= 7 && i < Grid.Columns.Count; i++)
+            Grid.Columns[i].Visibility = _vm.RowButtons ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---- Table events that need the visual tree ------------------------------------------------------------

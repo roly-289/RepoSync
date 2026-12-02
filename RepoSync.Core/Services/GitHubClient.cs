@@ -36,6 +36,41 @@ public static class GitHubClient
         return repos;
     }
 
+    /// <summary>
+    /// The versions of a NuGet package in the GitHub Packages registry of <paramref name="owner"/> (a user). Empty if the package
+    /// is not there; <c>Error</c> says why it could not be read (no token, or one without read:packages). Each token is tried in order.
+    /// </summary>
+    public static async Task<(List<NuGet.Versioning.NuGetVersion> Versions, string? Error)> ListPackageVersionsAsync(
+        string owner, IEnumerable<string> tokens, string package)
+    {
+        var candidates = tokens.Where(t => t != "").Distinct().ToList();
+        if (candidates.Count == 0) return ([], "no token");
+        string? error = null;
+        foreach (var token in candidates)
+        {
+            var versions = new List<NuGet.Versioning.NuGetVersion>();
+            var failed = false;
+            for (int page = 1; page <= 5 && !failed; page++)
+            {
+                var url = $"https://api.github.com/users/{Uri.EscapeDataString(owner)}/packages/nuget/{Uri.EscapeDataString(package)}/versions?per_page=100&page={page}";
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await Http.SendAsync(request);
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return ([], null); // not published
+                if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                { error = "the token needs the read:packages scope"; failed = true; break; }
+                if (!response.IsSuccessStatusCode) { error = $"GitHub answered {(int)response.StatusCode}"; failed = true; break; }
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                var items = doc.RootElement.EnumerateArray().ToList();
+                foreach (var item in items)
+                    if (NuGet.Versioning.NuGetVersion.TryParse(item.GetProperty("name").GetString(), out var v)) versions.Add(v);
+                if (items.Count < 100) break;
+            }
+            if (!failed) return (versions, null);
+        }
+        return ([], error);
+    }
+
     /// <summary>"token user: name", or why the token was rejected. Used to diagnose missing private repos.</summary>
     public static async Task<string> DescribeTokenAsync(string token)
     {

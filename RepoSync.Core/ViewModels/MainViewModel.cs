@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _writeToken = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix;
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true;
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -39,6 +39,8 @@ public sealed class MainViewModel : ObservableObject
     public bool AutoTag { get => _autoTag; set { if (Set(ref _autoTag, value)) Save(); } }
     /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
     public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
+    /// <summary>Show the Update / Pack / Open / Publish buttons on every row (the Details pane has them too).</summary>
+    public bool RowButtons { get => _rowButtons; set { if (Set(ref _rowButtons, value)) Save(); } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
     public bool DryRun { get => _dryRun; set => Set(ref _dryRun, value); }
@@ -63,7 +65,18 @@ public sealed class MainViewModel : ObservableObject
     public bool Loading { get => _loading; private set { if (Set(ref _loading, value)) RaiseAllCanExecute(); } }
 
     /// <summary>The row whose commit graph is shown. Set by the view when the selection changes.</summary>
-    public RepoItem? SelectedRepo { get => _selected; set { if (Set(ref _selected, value)) _ = ShowGraphAsync(value); } }
+    public RepoItem? SelectedRepo
+    {
+        get => _selected;
+        set { if (Set(ref _selected, value)) { _ = ShowGraphAsync(value); if (DetailsActive) _ = RefreshDetailsAsync(value); } }
+    }
+
+    /// <summary>What the Details pane shows for <see cref="SelectedRepo"/>.</summary>
+    public RepoDetails Details { get; } = new();
+
+    bool _detailsActive;
+    /// <summary>True while the Details tab is showing (set by the view): the repo is only analysed when someone is looking.</summary>
+    public bool DetailsActive { get => _detailsActive; set { if (Set(ref _detailsActive, value) && value) _ = RefreshDetailsAsync(SelectedRepo); } }
 
     /// <summary>All selected rows (what the right-click menu acts on). Set by the view.</summary>
     public IReadOnlyList<RepoItem> SelectedRows { get; set; } = [];
@@ -87,6 +100,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand MergeSelectedCommand { get; }
     public ICommand TagSelectedCommand { get; }
     public ICommand AutoTagSelectedCommand { get; }
+    public ICommand RefreshDetailsCommand { get; }
 
     readonly List<Action> _canExecuteRaisers = [];
 
@@ -129,6 +143,7 @@ public sealed class MainViewModel : ObservableObject
         _showGraph = st.ShowGraph;
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
+        _rowButtons = st.RowButtons;
         _graphBottom = st.GraphBottomWhenVertical;
         _scanRoot = _folder;
         ShowSaved(st.LastSaved);
@@ -164,6 +179,7 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        RefreshDetailsCommand = Async(_ => RefreshDetailsAsync(SelectedRepo));
         AutoTagSelectedCommand = Async(_ => AutoTagRows(SelectedRows.ToList()), _ => !Busy);
         CopyDetailsCommand = Sync(_ =>
         {
@@ -196,7 +212,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, PublishToken = WriteToken, Repos = Repos.ToList(),
             };
             _save(st);
@@ -351,7 +367,7 @@ public sealed class MainViewModel : ObservableObject
             Save();
         }
         _ = ShowGraphAsync(SelectedRepo);
-        foreach (var r in sel) _ = ScanRepo(r); // the checked-out code changed
+        foreach (var r in sel) { _ = ScanRepo(r); RefreshDetailsIfShown(r); } // the checked-out code changed
     }
 
     // ---- Commit graph --------------------------------------------------------------------------------------
@@ -374,6 +390,91 @@ public sealed class MainViewModel : ObservableObject
         if (seq != _graphSeq) return; // selection changed meanwhile
         GraphTree = tree;
         GraphInfo = $"{r.Name}: {info}";
+    }
+
+    // ---- Details: what is known about the selected repo ---------------------------------------------------------
+
+    int _detailsSeq;
+
+    void RefreshDetailsIfShown(RepoItem r)
+    {
+        if (DetailsActive && ReferenceEquals(r, SelectedRepo)) _ = RefreshDetailsAsync(r);
+    }
+
+    /// <summary>Reads the repo (its projects and bin packages), the NuGet feed and GitHub Packages, and fills <see cref="Details"/>.</summary>
+    public async Task RefreshDetailsAsync(RepoItem? r)
+    {
+        var seq = ++_detailsSeq;
+        var d = Details;
+        d.Clear();
+        if (r == null) { d.Header = "Select a repo"; d.Summary = ""; d.Busy = false; return; }
+
+        var dir = RepoFolder(r);
+        d.Header = r.Name;
+        d.Summary = string.Join("\n", new[]
+        {
+            $"Folder: {dir}",
+            $"Branch: {(r.Branch == "" ? "—" : r.Branch)}    Last commit: {(r.LastCommit == "" ? "—" : r.LastCommit)}",
+            $"Remote: {(r.RemoteState == "" ? "not checked" : r.RemoteState)}    Last updated: {(r.LastUpdatedText == "" ? "never" : r.LastUpdatedText)}",
+            $"{(r.Private ? "Private" : "Public")} repo    Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
+        });
+        if (!Directory.Exists(Path.Combine(dir, ".git"))) { d.Notes.Add("Not cloned yet: Update clones it."); return; }
+        if (_feed == null || _feedPath == "") { d.Notes.Add("Set the NuGet feed folder to see the packages."); return; }
+
+        d.Busy = true;
+        try
+        {
+            var feed = _feed; var feedPath = _feedPath; var includeNew = IncludeNew; var local = LocalSuffix;
+            var analysis = await Task.Run(() => PackageCollector.AnalyseRepoAsync(dir, feedPath, feed, includeNew, local));
+            if (seq != _detailsSeq) return; // another repo was selected meanwhile
+
+            foreach (var p in analysis.Projects)
+                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why));
+            foreach (var w in analysis.Warnings) d.Notes.Add(w);
+
+            // One row per library package, plus any package built into bin that no library project explains.
+            var rows = new List<PackageRow>();
+            foreach (var p in analysis.Projects.Where(x => x.Kind == "Library"))
+            {
+                var built = analysis.BuiltPackages.Where(b => string.Equals(b.Id, p.Id, StringComparison.OrdinalIgnoreCase)).Select(b => b.Version).DefaultIfEmpty().Max();
+                feed.TryGetValue(p.Id, out var inFeed);
+                rows.Add(new PackageRow
+                {
+                    Id = p.Id, ProjectVersion = p.Version, PackVersion = NuGetVersion.TryParse(p.PackVersion, out var pv) ? pv : null,
+                    Built = built?.ToNormalizedString() ?? "", FeedVersion = inFeed, Project = Path.GetRelativePath(dir, p.Path),
+                });
+            }
+            foreach (var b in analysis.BuiltPackages.GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
+                         .Where(g => !rows.Any(x => string.Equals(x.Id, g.Key, StringComparison.OrdinalIgnoreCase))))
+            {
+                feed.TryGetValue(b.Key, out var inFeed);
+                var top = b.Max(x => x.Version);
+                rows.Add(new PackageRow { Id = b.Key, ProjectVersion = "—", PackVersion = top, Built = top.ToNormalizedString(), FeedVersion = inFeed });
+                d.Notes.Add($"{b.Key} {top.ToNormalizedString()} is built in a bin folder but no library project here produces it.");
+            }
+            foreach (var row in rows.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase)) d.Packages.Add(row);
+            if (rows.Count == 0) d.Notes.Add("No library packages in this repo.");
+            d.Busy = false;
+
+            // GitHub Packages last: it needs the network, so the rest is already on screen.
+            var owner = ProfileName();
+            var tokens = new[] { WriteToken.Trim(), Token.Trim() };
+            var gate = new SemaphoreSlim(4);
+            await Task.WhenAll(rows.Select(async row =>
+            {
+                await gate.WaitAsync();
+                try
+                {
+                    if (owner == "") { if (seq == _detailsSeq) row.SetGitHub(null, "no profile"); return; }
+                    var (versions, error) = await GitHubClient.ListPackageVersionsAsync(owner, tokens, row.Id);
+                    if (seq == _detailsSeq) row.SetGitHub(versions, error);
+                }
+                catch (Exception ex) { if (seq == _detailsSeq) row.SetGitHub(null, ex.Message); }
+                finally { gate.Release(); }
+            }));
+        }
+        catch (Exception ex) { if (seq == _detailsSeq) d.Notes.Add("Could not read the repo: " + ex.Message); }
+        finally { if (seq == _detailsSeq) d.Busy = false; }
     }
 
     // ---- Open: the repo's solution file --------------------------------------------------------------------
@@ -424,6 +525,7 @@ public sealed class MainViewModel : ObservableObject
         finally { Busy = false; Save(); }
         _ = ShowGraphAsync(SelectedRepo);
         _ = ScanRepo(r);
+        RefreshDetailsIfShown(r);
     }
 
     // Runs auto-tag for one row and adds what it did to the row's status (an error replaces it).
@@ -589,6 +691,7 @@ public sealed class MainViewModel : ObservableObject
             Busy = false;
             Save();
             _ = ScanRepo(r); // whatever is still ahead (e.g. after a failure) stays enabled
+            RefreshDetailsIfShown(r);
         }
     }
 
@@ -630,6 +733,7 @@ public sealed class MainViewModel : ObservableObject
             r.PublishBusy = false;
             Busy = false;
             Save();
+            RefreshDetailsIfShown(r);
         }
     }
 }

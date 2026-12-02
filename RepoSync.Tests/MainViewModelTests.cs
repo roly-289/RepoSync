@@ -283,3 +283,66 @@ public sealed class MainViewModelTests : IDisposable
     static void Commit(string dir, string message) =>
         Git(dir, $"-c user.name=t -c user.email=t@t commit --allow-empty -m \"{message}\"");
 }
+
+public sealed class DetailsTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncDetails-" + Guid.NewGuid().ToString("N"));
+    public DetailsTests() => Directory.CreateDirectory(_root);
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task Details_lists_the_packages_projects_and_feed_versions_of_the_selected_repo()
+    {
+        var feed = Path.Combine(_root, "feed");
+        Directory.CreateDirectory(feed);
+        var proj = Path.Combine(_root, "R", "Lib");
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        Directory.CreateDirectory(proj);
+        File.WriteAllText(Path.Combine(proj, "Lib.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>1.1.0</Version></PropertyGroup></Project>");
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(feed, "Lib.1.0.0.nupkg"), System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Lib.nuspec").Open()))
+            w.Write("<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Lib</id><version>1.0.0</version></metadata></package>");
+
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings { LocalFolder = _root, NuGetFeed = feed }, _ => { });
+        var r = new RepoItem { Name = "R", Branch = "master", LastCommit = "hello" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+
+        await vm.RefreshDetailsAsync(r);
+
+        Assert.Equal("R", vm.Details.Header);
+        Assert.Contains("Branch: master", vm.Details.Summary);
+        var project = Assert.Single(vm.Details.Projects);
+        Assert.Equal(("Library", "Lib", "1.1.0"), (project.Kind, project.Package, project.Version));
+        var package = Assert.Single(vm.Details.Packages);
+        Assert.Equal(("Lib", "1.1.0", "1.0.0"), (package.Id, package.PackAs, package.Feed));
+        Assert.Equal("Ahead of the feed: Pack", package.Status);
+        Assert.Equal("? (no token)", package.GitHub);          // no token or profile: GitHub could not be asked
+        Assert.False(vm.Details.Busy);
+    }
+
+    [Fact]
+    public async Task Details_says_when_a_repo_is_not_cloned_or_there_is_no_feed()
+    {
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        var r = new RepoItem { Name = "Nope" };
+        vm.Repos.Add(r);
+        await vm.RefreshDetailsAsync(r);
+        Assert.Contains("Not cloned", vm.Details.Notes[0]);
+
+        await vm.RefreshDetailsAsync(null);
+        Assert.Equal("Select a repo", vm.Details.Header);
+        Assert.Empty(vm.Details.Notes);
+    }
+
+    [Fact]
+    public void The_row_buttons_setting_is_saved_and_defaults_on()
+    {
+        var saved = new List<Settings>();
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings { LocalFolder = _root }, saved.Add);
+        Assert.True(vm.RowButtons);
+        vm.RowButtons = false;
+        Assert.False(saved[^1].RowButtons);
+    }
+}

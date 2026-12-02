@@ -1,0 +1,69 @@
+using System.Collections.ObjectModel;
+using NuGet.Versioning;
+
+namespace RepoSync;
+
+/// <summary>One package of the selected repo: its versions in the project, the NuGet feed, GitHub Packages and bin, and what to do about it.</summary>
+public sealed class PackageRow : ObservableObject
+{
+    string _github = "…";
+    NuGetVersion? _githubVersion;
+    bool _githubKnown;
+
+    public string Id { get; init; } = "";
+    /// <summary>The version in the project file.</summary>
+    public string ProjectVersion { get; init; } = "";
+    /// <summary>What Pack would call it (the -local label dropped or added).</summary>
+    public NuGetVersion? PackVersion { get; init; }
+    public string Built { get; init; } = "";
+    public NuGetVersion? FeedVersion { get; init; }
+    public string Project { get; init; } = "";
+
+    public string PackAs => PackVersion?.ToNormalizedString() ?? "";
+    public string Feed => FeedVersion?.ToNormalizedString() ?? "—";
+
+    /// <summary>The newest version on GitHub Packages, "—" if none, or why it is unknown.</summary>
+    public string GitHub { get => _github; private set => Set(ref _github, value); }
+    public string Status => Describe(PackVersion, FeedVersion, _githubVersion, _githubKnown);
+
+    public void SetGitHub(IReadOnlyList<NuGetVersion>? versions, string? error)
+    {
+        _githubKnown = error == null && versions != null;
+        _githubVersion = versions?.OrderDescending().FirstOrDefault();
+        GitHub = error != null ? $"? ({error})" : _githubVersion == null ? "—" : $"{_githubVersion.ToNormalizedString()}  ({versions!.Count})";
+        Raise(nameof(Status));
+    }
+
+    /// <summary>What the three versions say needs doing. GitHub is only considered once it is known.</summary>
+    public static string Describe(NuGetVersion? pack, NuGetVersion? feed, NuGetVersion? github, bool githubKnown)
+    {
+        if (feed == null) return "Not in the feed: Pack makes the first package";
+        if (pack != null && pack > feed) return "Ahead of the feed: Pack";
+        if (!githubKnown) return pack != null && pack < feed ? "The project is behind the feed" : "In the feed";
+        if (github == null) return "Not on GitHub: Publish";
+        if (feed > github) return "Feed is ahead of GitHub: Publish";
+        if (github > feed) return "GitHub is ahead of the feed";
+        return pack != null && pack < feed ? "The project is behind the feed" : "Up to date";
+    }
+}
+
+/// <summary>One project file of the selected repo and how Pack treats it.</summary>
+public sealed record ProjectRow(string Project, string Kind, string Package, string Version, string PackAs, string Why);
+
+/// <summary>What the Details pane shows for the selected repo.</summary>
+public sealed class RepoDetails : ObservableObject
+{
+    string _header = "Select a repo", _summary = "";
+    bool _busy;
+
+    public string Header { get => _header; set => Set(ref _header, value); }
+    /// <summary>Branch, last commit, remote state, dates, folder… one per line.</summary>
+    public string Summary { get => _summary; set => Set(ref _summary, value); }
+    public bool Busy { get => _busy; set => Set(ref _busy, value); }
+
+    public ObservableCollection<PackageRow> Packages { get; } = new();
+    public ObservableCollection<ProjectRow> Projects { get; } = new();
+    public ObservableCollection<string> Notes { get; } = new();
+
+    public void Clear() { Packages.Clear(); Projects.Clear(); Notes.Clear(); }
+}

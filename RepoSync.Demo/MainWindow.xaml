@@ -27,11 +27,12 @@
     <sys:String x:Key="TxtWriteToken">Write token:</sys:String>
     <sys:String x:Key="TxtTheme">Theme:</sys:String>
     <sys:String x:Key="TxtFolder">Local folder:</sys:String>
-    <sys:String x:Key="TxtShowGraph">Show graph</sys:String>
-    <sys:String x:Key="TxtGraphBottom">Graph at bottom when vertical</sys:String>
+    <sys:String x:Key="TxtShowGraph">Show side pane</sys:String>
+    <sys:String x:Key="TxtGraphBottom">Pane at bottom when vertical</sys:String>
     <sys:String x:Key="TxtDryRun">Dry run</sys:String>
     <sys:String x:Key="TxtAutoTag">Auto-tag</sys:String>
     <sys:String x:Key="TxtLocal">Add -local suffix</sys:String>
+    <sys:String x:Key="TxtRowButtons">Row buttons</sys:String>
     <sys:String x:Key="TxtFeed">NuGet feed:</sys:String>
     <sys:String x:Key="TxtIncludeNew">Include libraries not yet in feed</sys:String>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
@@ -72,10 +73,11 @@
       <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
       <ComboBox x:Name="ThemeBox" Width="90" SelectedItem="{Binding Theme}"/>
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
+      <CheckBox x:Name="RowButtonsBox" IsChecked="{Binding RowButtons}" Content="{DynamicResource TxtRowButtons}" ToolTip="Show Update / Pack / Open / Publish buttons on every row. Off: use the buttons in the Details pane instead" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="LocalBox" IsChecked="{Binding LocalSuffix}" Content="{DynamicResource TxtLocal}" ToolTip="Pack as local builds (x.y.z-local). Off (default): a -local label is dropped, so the package is the release x.y.z" VerticalAlignment="Center" Margin="24,0,0,0"/>
       <CheckBox x:Name="AutoTagBox" IsChecked="{Binding AutoTag}" Content="{DynamicResource TxtAutoTag}" ToolTip="After an update or merge, tag any commit where the project version (&lt;Version&gt;) changed, as v&lt;version&gt;, and push the tag" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the commit graph (on the right)" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the commit graph under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+      <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the side pane (commit graph and repo details) on the right" VerticalAlignment="Center" Margin="24,0,0,0"/>
+      <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the side pane under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0"/>
     </WrapPanel>
     <DockPanel Grid.Row="1" Margin="0,0,0,8">
       <TextBlock Text="{DynamicResource TxtFolder}" VerticalAlignment="Center"/>
@@ -179,12 +181,74 @@
       </DataGrid.Columns>
     </DataGrid>
     <GridSplitter x:Name="Split" Grid.Column="1" Width="5" HorizontalAlignment="Stretch" ResizeDirection="Columns"/>
-    <DockPanel x:Name="GraphPanel" Grid.Column="2">
-      <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,0,0,4" Foreground="Gray" Text="{Binding GraphInfo}"/>
-      <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-        <bk:BranchGraphView x:Name="Graph" RowHeight="24"/>
-      </ScrollViewer>
-    </DockPanel>
+    <TabControl x:Name="GraphPanel" Grid.Column="2" SelectionChanged="PaneTabs_SelectionChanged">
+      <TabItem Header="Graph">
+        <DockPanel>
+          <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,6,0,4" Foreground="Gray" Text="{Binding GraphInfo}"/>
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <bk:BranchGraphView x:Name="Graph" RowHeight="24"/>
+          </ScrollViewer>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Details" x:Name="DetailsTab">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Details}">
+          <StackPanel Margin="8">
+            <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" Foreground="Gray" TextWrapping="Wrap"/>
+            <WrapPanel Margin="0,0,0,8">
+            <Button Content="Update" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pull latest and check out the latest branch" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Pack" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pack packages that are ahead of the feed" Command="{Binding DataContext.PackRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Publish" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Publish the feed versions to GitHub Packages" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Open" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Open the solution" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Merge…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Merge a branch into the default branch and push" Command="{Binding DataContext.MergeSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Tag…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag the checked-out commit and push the tag" Command="{Binding DataContext.TagSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Auto-tag" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag commits where the version changed" Command="{Binding DataContext.AutoTagSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Refresh" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Read the repo, the feed and GitHub Packages again" Command="{Binding DataContext.RefreshDetailsCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            </WrapPanel>
+            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
+
+            <TextBlock Text="Packages" FontWeight="SemiBold" Margin="0,4,0,4"/>
+            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="Versions of each library package: in the project, as Pack would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>
+            <DataGrid x:Name="PackagesGrid" ItemsSource="{Binding Packages}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" MaxHeight="260"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Package" Binding="{Binding Id}"/>
+                <DataGridTextColumn Header="Project" Binding="{Binding ProjectVersion}"/>
+                <DataGridTextColumn Header="Packs as" Binding="{Binding PackAs}"/>
+                <DataGridTextColumn Header="In bin" Binding="{Binding Built}"/>
+                <DataGridTextColumn Header="NuGet feed" Binding="{Binding Feed}"/>
+                <DataGridTextColumn Header="GitHub" Binding="{Binding GitHub}"/>
+                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="*"/>
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="Projects" FontWeight="SemiBold" Margin="0,12,0,4"/>
+            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="Pack treats a project as a library when it is an SDK-style project that is packable (IsPackable is not false), is not a test project (no Microsoft.NET.Test.Sdk), and is not an application (OutputType Exe or WinExe, unless PackAsTool). Two projects with one package ID are both skipped."/>
+            <DataGrid x:Name="ProjectsGrid" ItemsSource="{Binding Projects}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" SelectionMode="Single" MaxHeight="260"
+                      ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Project" Binding="{Binding Project}"/>
+                <DataGridTextColumn Header="Kind" Binding="{Binding Kind}"/>
+                <DataGridTextColumn Header="Package" Binding="{Binding Package}"/>
+                <DataGridTextColumn Header="Version" Binding="{Binding Version}"/>
+                <DataGridTextColumn Header="Why" Binding="{Binding Why}" Width="*">
+                  <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="Notes" FontWeight="SemiBold" Margin="0,12,0,4"/>
+            <ItemsControl ItemsSource="{Binding Notes}">
+              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
     </Grid>
     <WrapPanel Grid.Row="3" Margin="0,0,0,8">
       <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Command="{Binding SelectAllCommand}"/>
