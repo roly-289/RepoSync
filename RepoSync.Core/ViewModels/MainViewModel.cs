@@ -107,6 +107,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand TagSelectedCommand { get; }
     public ICommand AutoTagSelectedCommand { get; }
     public ICommand RefreshDetailsCommand { get; }
+    public ICommand RebuildProjectCommand { get; }
 
     readonly List<Action> _canExecuteRaisers = [];
 
@@ -186,6 +187,7 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        RebuildProjectCommand = Async(p => p is ProjectRow row ? RebuildProject(row) : Task.CompletedTask);
         RefreshDetailsCommand = Async(_ => RefreshDetailsAsync(SelectedRepo));
         AutoTagSelectedCommand = Async(_ => AutoTagRows(SelectedRows.ToList()), _ => !Busy);
         CopyDetailsCommand = Sync(_ =>
@@ -436,7 +438,7 @@ public sealed class MainViewModel : ObservableObject
             if (seq != _detailsSeq) return; // another repo was selected meanwhile
 
             foreach (var p in analysis.Projects)
-                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why));
+                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path));
             foreach (var w in analysis.Warnings) d.Notes.Add(w);
 
             // One row per library package, plus any package built into bin that no library project explains.
@@ -482,6 +484,21 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception ex) { if (seq == _detailsSeq) d.Notes.Add("Could not read the repo: " + ex.Message); }
         finally { if (seq == _detailsSeq) d.Busy = false; }
+    }
+
+    /// <summary>Cleans and rebuilds one project of the selected repo (an app) in Release, showing the outcome on its row.</summary>
+    public async Task RebuildProject(ProjectRow row)
+    {
+        if (row.Building || row.FullPath == "") return;
+        row.Building = true;
+        row.Result = "Building…";
+        try
+        {
+            await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath));
+            row.Result = "Rebuilt " + DateTime.Now.ToString("HH:mm");
+        }
+        catch (Exception ex) { row.Result = "Rebuild failed: " + ex.Message; }
+        finally { row.Building = false; }
     }
 
     // ---- Open: the repo's solution file --------------------------------------------------------------------

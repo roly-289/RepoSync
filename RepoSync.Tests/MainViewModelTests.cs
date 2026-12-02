@@ -364,3 +364,21 @@ public sealed class PaneModeTests
         Assert.Equal("Graph", vm.PaneMode);
     }
 }
+
+public class RebuildTests
+{
+    [Fact]
+    public async Task Only_executables_are_apps_and_a_failed_rebuild_is_reported_on_the_row()
+    {
+        var app = new ProjectRow("App/App.csproj", "Executable", "", "", "", "why", Path.Combine(Path.GetTempPath(), "missing", "App.csproj"));
+        Assert.True(app.IsApp);
+        Assert.False(new ProjectRow("Lib/Lib.csproj", "Library", "Lib", "1.0.0", "1.0.0", "why").IsApp);
+
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings(), _ => { });
+        await vm.RebuildProject(app);
+
+        Assert.StartsWith("Rebuild failed", app.Result);
+        Assert.False(app.Building);
+        Assert.True(app.Idle);
+    }
+}

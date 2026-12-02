@@ -199,14 +199,14 @@
             <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" Foreground="Gray" TextWrapping="Wrap"/>
             <WrapPanel Margin="0,0,0,8">
-            <Button Content="Update" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pull latest and check out the latest branch" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Pack" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pack packages that are ahead of the feed" Command="{Binding DataContext.PackRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Publish" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Publish the feed versions to GitHub Packages" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Open" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Open the solution" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=TabControl}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Merge…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Merge a branch into the default branch and push" Command="{Binding DataContext.MergeSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Tag…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag the checked-out commit and push the tag" Command="{Binding DataContext.TagSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Auto-tag" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag commits where the version changed" Command="{Binding DataContext.AutoTagSelectedCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
-            <Button Content="Refresh" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Read the repo, the feed and GitHub Packages again" Command="{Binding DataContext.RefreshDetailsCommand, RelativeSource={RelativeSource AncestorType=TabControl}}"/>
+            <Button Content="Update" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pull latest and check out the latest branch" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Pack" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pack packages that are ahead of the feed" Command="{Binding DataContext.PackRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Publish" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Publish the feed versions to GitHub Packages" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Open" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Open the solution" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Merge…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Merge a branch into the default branch and push" Command="{Binding DataContext.MergeSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Tag…" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag the checked-out commit and push the tag" Command="{Binding DataContext.TagSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Auto-tag" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Tag commits where the version changed" Command="{Binding DataContext.AutoTagSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Button Content="Refresh" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Read the repo, the feed and GitHub Packages again" Command="{Binding DataContext.RefreshDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
 
@@ -245,6 +245,13 @@
                       <TextBlock Margin="0,0,12,0"><Run Text="Version " Foreground="Gray"/><Run Text="{Binding Version, Mode=OneWay}"/></TextBlock>
                     </WrapPanel>
                     <TextBlock Text="{Binding Why}" Foreground="Gray" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsApp, Converter={StaticResource B2V}}">
+                      <Button Content="Rebuild" Style="{StaticResource RowButton}" Padding="8,2" IsEnabled="{Binding Idle}"
+                              ToolTip="Clean and rebuild this app in Release"
+                              Command="{Binding DataContext.RebuildProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                      <TextBlock Text="{Binding Result}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
+                                 Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
+                    </StackPanel>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

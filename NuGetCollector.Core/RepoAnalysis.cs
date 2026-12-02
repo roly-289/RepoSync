@@ -72,6 +72,10 @@ public static partial class PackageCollector
         return new RepoAnalysis(reports, built, scan.Candidates, scan.Warnings);
     }
 
+    /// <summary>Cleans and rebuilds a project in Release (<c>dotnet build --no-incremental</c>); throws with the first errors if it fails.</summary>
+    public static Task<string> RebuildAsync(string projectPath) =>
+        RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo");
+
     // Why a project is not packable, found by reading its own XML (the quick reader only says "no").
     internal static string ExplainNotPackable(string file)
     {

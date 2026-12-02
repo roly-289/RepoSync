@@ -48,7 +48,28 @@ public sealed class PackageRow : ObservableObject
 }
 
 /// <summary>One project file of the selected repo and how Pack treats it.</summary>
-public sealed record ProjectRow(string Project, string Kind, string Package, string Version, string PackAs, string Why);
+public sealed class ProjectRow(string project, string kind, string package, string version, string packAs, string why, string fullPath = "") : ObservableObject
+{
+    string _result = "";
+    bool _building;
+
+    public string Project { get; } = project;
+    public string Kind { get; } = kind;
+    public string Package { get; } = package;
+    public string Version { get; } = version;
+    public string PackAs { get; } = packAs;
+    public string Why { get; } = why;
+    public string FullPath { get; } = fullPath;
+
+    /// <summary>An application (Exe / WinExe): the projects that get a Rebuild button.</summary>
+    public bool IsApp => Kind == "Executable";
+
+    public bool Building { get => _building; set { if (Set(ref _building, value)) Raise(nameof(Idle)); } }
+    public bool Idle => !_building;
+    /// <summary>The outcome of the last rebuild ("Building…", "Rebuilt 10:52", or the failure).</summary>
+    public string Result { get => _result; set { if (Set(ref _result, value)) Raise(nameof(HasResult)); } }
+    public bool HasResult => _result != "";
+}
 
 /// <summary>What the Details pane shows for the selected repo.</summary>
 public sealed class RepoDetails : ObservableObject
