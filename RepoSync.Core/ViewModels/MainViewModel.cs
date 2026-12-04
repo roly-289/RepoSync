@@ -59,8 +59,36 @@ public sealed class MainViewModel : ObservableObject
     public string GraphInfo { get => _graphInfo; private set => Set(ref _graphInfo, value); }
     public BranchTree? GraphTree { get => _graphTree; private set => Set(ref _graphTree, value); }
 
-    /// <summary>True while a check, update, pack or publish runs; the commands that start another are disabled.</summary>
-    public bool Busy { get => _busy; private set { if (Set(ref _busy, value)) RaiseAllCanExecute(); } }
+    // Updates and checks run per repo and may overlap (one claim per repo); pack, publish, merge, tag and the like take the whole
+    // app (_exclusive) and neither start while updates run nor allow updates to start.
+    readonly HashSet<RepoItem> _active = [];
+    int _updates;
+
+    /// <summary>True while anything runs; the commands that start an exclusive operation are disabled.</summary>
+    public bool Busy
+    {
+        get => _busy || _updates > 0;
+        private set { _busy = value; Raise(nameof(Busy)); RaiseAllCanExecute(); }
+    }
+
+    // Claims the repos not already being updated or checked; the caller must call Release with the result.
+    List<RepoItem> Claim(List<RepoItem> list)
+    {
+        if (_busy) return [];
+        var mine = list.Where(r => _active.Add(r)).ToList();
+        if (mine.Count > 0) { _updates++; Raise(nameof(Busy)); RaiseAllCanExecute(); }
+        return mine;
+    }
+
+    void Release(List<RepoItem> mine)
+    {
+        foreach (var r in mine) _active.Remove(r);
+        _updates--;
+        Raise(nameof(Busy));
+        RaiseAllCanExecute();
+    }
+
+    bool CanStartUpdate(object? p) => !_busy && !(p is RepoItem r && _active.Contains(r));
     public bool Loading { get => _loading; private set { if (Set(ref _loading, value)) RaiseAllCanExecute(); } }
 
     /// <summary>The row whose commit graph is shown. Set by the view when the selection changes.</summary>
@@ -179,13 +207,13 @@ public sealed class MainViewModel : ObservableObject
         BrowseFeedCommand = Sync(_ => BrowseFeed());
         SelectAllCommand = Sync(_ => { foreach (var r in Repos) r.IsSelected = true; });
         SelectNoneCommand = Sync(_ => { foreach (var r in Repos) r.IsSelected = false; });
-        CheckCommand = Async(_ => CheckRepos(Repos.ToList()), _ => !Busy);
-        UpdateCommand = Async(_ => UpdateOrCheck(Repos.Where(r => r.IsSelected).ToList()), _ => !Busy);
-        UpdateRowCommand = Async(p => p is RepoItem r ? UpdateOrCheck([r]) : Task.CompletedTask, _ => !Busy);
+        CheckCommand = Async(_ => CheckRepos(Repos.ToList()), CanStartUpdate);
+        UpdateCommand = Async(_ => UpdateOrCheck(Repos.Where(r => r.IsSelected).ToList()), CanStartUpdate);
+        UpdateRowCommand = Async(p => p is RepoItem r ? UpdateOrCheck([r]) : Task.CompletedTask, CanStartUpdate);
         PackRowCommand = Async(p => p is RepoItem r ? PackRepo(r) : Task.CompletedTask, _ => !Busy);
         PublishRowCommand = Async(p => p is RepoItem r ? PublishRepo(r) : Task.CompletedTask, _ => !Busy);
         OpenRowCommand = Sync(p => { if (p is RepoItem r && r.DefaultSolution() is { } path) OpenSolution(path, r); });
-        CheckSelectedCommand = Async(_ => CheckRepos(SelectedRows.ToList()), _ => !Busy);
+        CheckSelectedCommand = Async(_ => CheckRepos(SelectedRows.ToList()), CanStartUpdate);
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
@@ -310,8 +338,9 @@ public sealed class MainViewModel : ObservableObject
     public async Task CheckRepos(List<RepoItem> list)
     {
         var root = Folder.Trim();
-        if (Busy || list.Count == 0 || root == "") return;
-        Busy = true;
+        if (list.Count == 0 || root == "") return;
+        list = Claim(list);
+        if (list.Count == 0) return;
         try
         {
             GitService.User = ProfileName();
@@ -329,7 +358,7 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
-            Busy = false;
+            Release(list);
             Save();
         }
     }
@@ -337,8 +366,9 @@ public sealed class MainViewModel : ObservableObject
     public async Task UpdateRepos(List<RepoItem> sel)
     {
         var root = Folder.Trim();
-        if (Busy || sel.Count == 0 || root == "") return;
-        Busy = true;
+        if (sel.Count == 0 || root == "") return;
+        sel = Claim(sel);
+        if (sel.Count == 0) return;
         GitService.User = ProfileName();
         try
         {
@@ -376,7 +406,7 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
-            Busy = false;
+            Release(sel);
             Save();
         }
         _ = ShowGraphAsync(SelectedRepo);
@@ -513,7 +543,7 @@ public sealed class MainViewModel : ObservableObject
     public async Task UpgradeProject(ProjectRow row, bool pull, bool build, bool startAlways)
     {
         if (row.Building || row.FullPath == "") return;
-        if (pull && Busy) { row.Result = "Wait: another update is running"; return; } // UpdateRepos would silently skip the pull
+        if (pull && (_busy || (row.Repo != null && _active.Contains(row.Repo)))) { row.Result = "Wait: this repo is being updated or another operation is running"; return; } // UpdateRepos would silently skip the pull
         row.Building = true;
         try
         {

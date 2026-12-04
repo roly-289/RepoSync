@@ -409,3 +409,31 @@ public class UpgradeTests
         Assert.Equal(Path.Combine("x", "App.exe"), AppRunner.ExeOf(Path.Combine("x", "App.dll")));
     }
 }
+
+public sealed class ParallelUpdateTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncPar-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task Updating_one_repo_does_not_block_updating_another_but_blocks_the_same_repo_and_exclusive_work()
+    {
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        var a = new RepoItem { Name = "A", CloneUrl = Path.Combine(_root, "nowhere-a") };
+        var b = new RepoItem { Name = "B", CloneUrl = Path.Combine(_root, "nowhere-b") };
+        vm.Repos.Add(a); vm.Repos.Add(b);
+        var update = (AsyncRelayCommand)vm.UpdateRowCommand;
+
+        var first = update.ExecuteAsync(a);
+
+        Assert.False(update.CanExecute(a));   // already being updated
+        Assert.True(update.CanExecute(b));    // a different repo is free
+        Assert.True(vm.Busy);                 // exclusive work (pack, merge…) waits
+
+        var second = update.ExecuteAsync(b);  // runs alongside the first
+        await Task.WhenAll(first, second);
+
+        Assert.True(update.CanExecute(a));
+        Assert.False(vm.Busy);
+    }
+}
