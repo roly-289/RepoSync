@@ -849,6 +849,25 @@ public sealed class MainViewModel : ObservableObject
             var ids = all.Candidates.Select(c => c.Id).Distinct().ToList();
             if (ids.Count == 0) { r.Status = "OK — no library projects to publish"; return; }
 
+            // Packages already built into a bin folder (a build with GeneratePackageOnBuild, or Rebuild/Upgrade) and newer than the feed
+            // are collected into the feed first, or Publish would push the older version the feed still has. Nothing is built here:
+            // a project that is ahead of the feed but has no built package needs Pack.
+            var feedNow = _feed ?? new Dictionary<string, NuGetVersion>();
+            var ahead = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feedNow, includeNewProjects: false, localSuffix: LocalSuffix))).Candidates;
+            var built = ahead.Where(c => c.PackagePath != null).ToList();
+            var notBuilt = ahead.Where(c => c.PackagePath == null).Select(c => $"{c.Id} {c.Version}").ToList();
+            var collected = new List<string>();
+            if (built.Count > 0 && !dry)
+            {
+                var packed = await Task.Run(() => PackageCollector.PackAsync(built, feedPath));
+                var good = packed.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
+                if (packed.Except(good).FirstOrDefault() is { } bad) { r.Status = $"Publish failed: could not collect {bad.Id} {bad.Version}: {bad.Status}"; return; }
+                collected = good.Select(x => $"{x.Id} {x.Version}").ToList();
+                var index = new Dictionary<string, NuGetVersion>(feedNow, StringComparer.OrdinalIgnoreCase);
+                foreach (var x in good) index[x.Id] = NuGetVersion.Parse(x.Version);
+                _feed = index;
+            }
+
             var results = await Task.Run(() => PackageCollector.PublishAsync(ids, feedPath, owner, token, dry));
             var failed = results.FirstOrDefault(x => x.Status.StartsWith("Failed"));
             var would = results.Where(x => x.Status == "Would publish").ToList();
@@ -858,6 +877,9 @@ public sealed class MainViewModel : ObservableObject
                 : would.Count > 0 ? $"OK — dry run, would publish {string.Join(", ", would.Select(x => $"{x.Id} {x.Version}"))}"
                 : pushed.Count > 0 ? $"OK — published {string.Join(", ", pushed.Select(x => $"{x.Id} {x.Version}"))}"
                 : $"OK — already on GitHub Packages: {string.Join(", ", skipped.Select(x => $"{x.Id} {x.Version}"))}";
+            if (collected.Count > 0) r.Status += $" (first collected from bin: {string.Join(", ", collected)})";
+            if (dry && built.Count > 0) r.Status += $" (would first collect from bin: {string.Join(", ", built.Select(c => $"{c.Id} {c.Version}"))})";
+            if (notBuilt.Count > 0) r.Status += $" — ahead of the feed and not packed yet, use Pack: {string.Join(", ", notBuilt)}";
         }
         catch (Exception ex) { r.Status = "Publish failed: " + ex.Message.Replace(token, "***"); }
         finally
