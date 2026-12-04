@@ -48,6 +48,17 @@ The panel on the right shows the selected repo's commit graph (latest 300 commit
 The branch with the most recent commit, by committer date, among the `origin/*` branches. `--ff-only` is used for
 the pull, so local changes or diverged branches are reported as errors and never overwritten.
 
+### Settings tab
+
+The **Repos** tab has the table and the main buttons (Load repos, Dry run, Select, Check, Update). Everything else is on the **Settings** tab:
+
+- **GitHub:** the profile and the token.
+- **Folders:** the local folder the repos are cloned into, and the NuGet feed folder.
+- **Publish targets:** a list of where Publish brings packages up to date. GitHub Packages is always listed (tick it on or off);
+  **Add folder…** adds another feed folder, for example a shared one. Each target has its own tick box, and folders can be browsed to
+  or removed. Settings saved before targets existed are converted automatically.
+- **Options:** theme, *Add -local suffix*, *Auto-tag*, *Include libraries not yet in feed*, *Row buttons*, and the side pane options.
+
 ### Publish (one button, several targets)
 
 Set a **NuGet feed** folder. The row's **Publish** button does everything in one go:
@@ -55,8 +66,8 @@ Set a **NuGet feed** folder. The row's **Publish** button does everything in one
 1. **Collects or packs.** Anything already built into a project's `bin` folder and newer than the feed is moved into the feed
    (no rebuild). Library projects (not `Exe`/`WinExe`, unless packed as a tool) that are ahead of the feed, or have never been
    packed, are built with `dotnet pack -c Release` and the `.nupkg` goes into the feed.
-2. **Brings every target up to date** with the newest version of each library: the **Also publish to** folders (separate
-   several with `;`, for example a shared feed) get a copy if they lack it, and **GitHub Packages** gets a push if ticked.
+2. **Brings every target up to date** with the newest version of each library: the ticked **Publish targets** (folders get a copy if they lack
+   it, **GitHub Packages** gets a push).
    Versions a target already has are skipped.
 
 The button shows how many packages are ahead of the feed, and its tooltip lists them; a moving bar shows while it works.
@@ -65,7 +76,7 @@ Tick **Include libraries not yet in feed** to count libraries that have never be
 GitHub Packages is the NuGet registry of the profile (`https://nuget.pkg.github.com/<profile>/index.json`). Use a classic token
 with `write:packages` (and `read:packages`) in the *Token* box. The token is read by `dotnet` from an environment variable through
 a temporary NuGet.config, so it never appears on a command line. Add `<RepositoryUrl>` to the projects to link each package to
-its repo. Untick **GitHub Packages** to publish to folders only (no token needed).
+its repo. Untick the GitHub Packages target to publish to folders only (no token needed).
 
 A `-local` version label (UIKit's default for a local build) is dropped when packing: `2.0.0-local` is packed as the release
 `2.0.0` (the plain version is passed to `dotnet pack`), and a `-local` package built into `bin` is not collected. Other labels

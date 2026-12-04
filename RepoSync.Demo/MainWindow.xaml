@@ -58,48 +58,17 @@
 
      </ResourceDictionary>
   </Window.Resources>
-  <Grid Margin="10">
+  <TabControl Margin="10" x:Name="MainTabs">
+  <TabItem Header="Repos">
+  <Grid Margin="0,8,0,0">
     <Grid.RowDefinitions>
-      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
     </Grid.RowDefinitions>
     <WrapPanel Margin="0,0,0,8">
-      <TextBlock Text="{DynamicResource TxtProfile}" VerticalAlignment="Center"/>
-      <TextBox x:Name="UserBox" Text="{Binding Profile, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="6,0,12,0"/>
-      <TextBlock Text="{DynamicResource TxtToken}" VerticalAlignment="Center"/>
-      <PasswordBox x:Name="TokenBox" Width="150" Margin="6,0,12,0" ToolTip="Lists and clones repos; with write:packages (and read:packages) it also publishes and reads GitHub Packages"/>
-      <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load repos" Padding="12,2" Command="{Binding LoadCommand}"/>
-      <TextBlock Text="{DynamicResource TxtTheme}" VerticalAlignment="Center" Margin="24,0,6,0"/>
-      <ComboBox x:Name="ThemeBox" Width="90" SelectedItem="{Binding Theme}"/>
-      <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Pack and Publish only list what they would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="RowButtonsBox" IsChecked="{Binding RowButtons}" Content="{DynamicResource TxtRowButtons}" ToolTip="Show Update / Open / Publish buttons on every row. Off: use the buttons in the Details pane instead" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="LocalBox" IsChecked="{Binding LocalSuffix}" Content="{DynamicResource TxtLocal}" ToolTip="Pack as local builds (x.y.z-local). Off (default): a -local label is dropped, so the package is the release x.y.z" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="AutoTagBox" IsChecked="{Binding AutoTag}" Content="{DynamicResource TxtAutoTag}" ToolTip="After an update or merge, tag any commit where the project version (&lt;Version&gt;) changed, as v&lt;version&gt;, and push the tag" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="{DynamicResource TxtShowGraph}" ToolTip="Show the side pane (commit graph and repo details) on the right" VerticalAlignment="Center" Margin="24,0,0,0"/>
-      <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="{DynamicResource TxtGraphBottom}" ToolTip="In vertical mode, put the side pane under the table instead of on the right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+      <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load the repos of the profile (set it, the token and the folders in Settings)" Padding="12,2" Command="{Binding LoadCommand}"/>
+      <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Publish only lists what it would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
     </WrapPanel>
-    <DockPanel Grid.Row="1" Margin="0,0,0,8">
-      <TextBlock Text="{DynamicResource TxtFolder}" VerticalAlignment="Center"/>
-      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Command="{Binding BrowseFolderCommand}"/>
-      <TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,6,0"/>
-    </DockPanel>
-    <StackPanel Grid.Row="2" Margin="0,0,0,8">
-    <DockPanel Margin="0,0,0,4">
-      <TextBlock Text="{DynamicResource TxtFeed}" VerticalAlignment="Center"/>
-      <CheckBox x:Name="IncludeNewBox" IsChecked="{Binding IncludeNew}" DockPanel.Dock="Right" Content="{DynamicResource TxtIncludeNew}" VerticalAlignment="Center" Margin="12,0,0,0"
-                ToolTip="Count libraries that have never been packed into the feed in the Publish (n) badge"/>
-      <Button DockPanel.Dock="Right" Content="{DynamicResource TxtBrowse}" ToolTip="Browse…" Padding="{DynamicResource TopPad}" Command="{Binding BrowseFeedCommand}"/>
-      <TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,6,0"/>
-    </DockPanel>
-    <DockPanel Margin="0,0,0,0">
-      <TextBlock Text="{DynamicResource TxtTargets}" VerticalAlignment="Center"/>
-      <CheckBox x:Name="GitHubBox" IsChecked="{Binding PublishToGitHub}" DockPanel.Dock="Right" Content="{DynamicResource TxtGitHubTarget}" VerticalAlignment="Center" Margin="12,0,0,0"
-                ToolTip="Publish also pushes to GitHub Packages (needs the profile and a token with write:packages)"/>
-      <TextBox x:Name="ExtraBox" Text="{Binding ExtraFolders, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"
-               ToolTip="Publish also copies the newest packages into these folders (separate several with ;), for example a shared feed"/>
-    </DockPanel>
-    </StackPanel>
-    <Grid Grid.Row="4" x:Name="Body">
+    <Grid Grid.Row="2" x:Name="Body">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
     <DataGrid x:Name="Grid" RowHeight="28" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
@@ -275,7 +244,7 @@
       </Grid>
     </Grid>
     </Grid>
-    <WrapPanel Grid.Row="3" Margin="0,0,0,8">
+    <WrapPanel Grid.Row="1" Margin="0,0,0,8">
       <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Command="{Binding SelectAllCommand}"/>
       <Button Content="{DynamicResource TxtSelectNone}" ToolTip="Select none" Padding="{DynamicResource TopPad}" Margin="6,0" Command="{Binding SelectNoneCommand}"/>
       <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Command="{Binding CheckCommand}"/>
@@ -284,4 +253,60 @@
       <TextBlock x:Name="SavedText" Text="{Binding SavedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>
     </WrapPanel>
   </Grid>
+  </TabItem>
+  <TabItem Header="Settings">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="12" MaxWidth="900" HorizontalAlignment="Left">
+      <TextBlock Text="GitHub" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Profile" VerticalAlignment="Center"/>
+        <DockPanel Grid.Column="1"><TextBox x:Name="UserBox" Text="{Binding Profile, UpdateSourceTrigger=PropertyChanged}"/></DockPanel></Grid>
+      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Token" VerticalAlignment="Center"/>
+        <DockPanel Grid.Column="1"><PasswordBox x:Name="TokenBox" ToolTip="Lists and clones repos; with write:packages (and read:packages) it also publishes to and reads GitHub Packages"/></DockPanel></Grid>
+      <TextBlock Text="Folders" FontWeight="SemiBold" Margin="0,12,0,6"/>
+      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Local folder" VerticalAlignment="Center"/>
+        <DockPanel Grid.Column="1"><Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFolderCommand}"/><TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Where the repos are cloned"/></DockPanel></Grid>
+      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="NuGet feed" VerticalAlignment="Center"/>
+        <DockPanel Grid.Column="1"><Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFeedCommand}"/><TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Packages from bin folders and new packs go here first; every target below is then brought up to date from it"/></DockPanel></Grid>
+      <TextBlock Text="Publish targets" FontWeight="SemiBold" Margin="0,12,0,2"/>
+      <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,6"
+                 Text="Publish moves packages into the NuGet feed above, then brings each ticked target up to date with the newest version of every library. Add a folder for another feed, for example a shared one."/>
+      <ItemsControl ItemsSource="{Binding Targets}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <DockPanel Margin="0,0,0,4">
+              <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Publish to this target"/>
+              <TextBlock DockPanel.Dock="Left" Width="110" Text="{Binding Label}" VerticalAlignment="Center"/>
+              <Button DockPanel.Dock="Right" Content="Remove" Margin="6,0,0,0" Padding="10,2" Visibility="{Binding IsFolder, Converter={StaticResource B2V}}"
+                      Command="{Binding DataContext.RemoveTargetCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+              <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Visibility="{Binding IsFolder, Converter={StaticResource B2V}}"
+                      Command="{Binding DataContext.BrowseTargetCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+              <Grid>
+                <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsFolder, Converter={StaticResource B2V}}"/>
+                <TextBlock Text="The profile's NuGet registry (needs a token with write:packages)" Foreground="Gray" VerticalAlignment="Center"
+                           Visibility="{Binding IsGitHub, Converter={StaticResource B2V}}"/>
+              </Grid>
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Content="Add folder…" HorizontalAlignment="Left" Padding="10,2" Margin="0,2,0,6" Command="{Binding AddFolderTargetCommand}"/>
+
+      <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,12,0,6"/>
+      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Theme" VerticalAlignment="Center"/>
+        <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="120" SelectedItem="{Binding Theme}"/></Grid>
+      <CheckBox x:Name="LocalBox" IsChecked="{Binding LocalSuffix}" Content="Add -local suffix" ToolTip="Pack as local builds (x.y.z-local). Off (default): a -local label is dropped, so the package is the release x.y.z" Margin="0,0,0,6"/>
+      <CheckBox x:Name="AutoTagBox" IsChecked="{Binding AutoTag}" Content="Auto-tag" ToolTip="After an update or merge, tag any commit where the project version changed, as v&lt;version&gt;, and push the tag" Margin="0,0,0,6"/>
+      <CheckBox x:Name="IncludeNewBox" IsChecked="{Binding IncludeNew}" Content="Include libraries not yet in feed" ToolTip="Count libraries that have never been packed into the feed in the Publish (n) badge" Margin="0,0,0,6"/>
+      <CheckBox x:Name="RowButtonsBox" IsChecked="{Binding RowButtons}" Content="Row buttons" ToolTip="Show Update / Open / Publish buttons on every row. Off: use the buttons in the Details pane instead" Margin="0,0,0,6"/>
+      <CheckBox x:Name="ShowGraphBox" IsChecked="{Binding ShowGraph}" Content="Show side pane" ToolTip="Show the side pane (commit graph and repo details) on the right" Margin="0,0,0,6"/>
+      <CheckBox x:Name="GraphBottomBox" IsChecked="{Binding GraphBottom}" Content="Pane at bottom when vertical" ToolTip="In vertical mode, put the side pane under the table instead of on the right" Margin="0,0,0,6"/>
+    </StackPanel>
+    </ScrollViewer>
+  </TabItem>
+  </TabControl>
 </Window>

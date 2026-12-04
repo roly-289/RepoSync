@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true, _publishGitHub = true; string _extraFolders = "", _paneMode = "Graph";
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true; string _paneMode = "Graph";
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -39,10 +39,30 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
     public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
     /// <summary>Show the Update / Pack / Open / Publish buttons on every row (the Details pane has them too).</summary>
-    /// <summary>Publish target: GitHub Packages (needs the profile and a write:packages token).</summary>
-    public bool PublishToGitHub { get => _publishGitHub; set { if (Set(ref _publishGitHub, value)) Save(); } }
-    /// <summary>Publish targets: more folders (";"-separated), each brought up to date with the feed.</summary>
-    public string ExtraFolders { get => _extraFolders; set { if (Set(ref _extraFolders, value)) Save(); } }
+    /// <summary>Where Publish brings packages up to date (the feed folder is always one): GitHub Packages and any number of folders.</summary>
+    public ObservableCollection<PublishTarget> Targets { get; } = new();
+    bool PublishToGitHub => Targets.Any(t => t.IsGitHub && t.Enabled);
+    IEnumerable<string> ExtraFolderList() =>
+        Targets.Where(t => t.IsFolder && t.Enabled && t.Path.Trim() != "").Select(t => t.Path.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    void LoadTargets(Settings st)
+    {
+        var list = st.Targets.ToList();
+        if (list.Count == 0) // settings from before targets: GitHub on/off, and folders in one ";"-separated string
+        {
+            list.Add(new PublishTarget { Kind = PublishTarget.GitHub, Enabled = st.PublishToGitHub });
+            list.AddRange(st.ExtraFolders.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(f => new PublishTarget { Kind = PublishTarget.Folder, Path = f }));
+        }
+        if (!list.Any(t => t.IsGitHub)) list.Insert(0, new PublishTarget { Kind = PublishTarget.GitHub, Enabled = false });
+        foreach (var t in list) { t.PropertyChanged += (_, _) => Save(); Targets.Add(t); }
+        Targets.CollectionChanged += (_, e) =>
+        {
+            if (e.NewItems != null) foreach (PublishTarget t in e.NewItems) t.PropertyChanged += (_, _) => Save();
+            Save();
+        };
+    }
+
     public bool RowButtons { get => _rowButtons; set { if (Set(ref _rowButtons, value)) Save(); } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
@@ -138,6 +158,9 @@ public sealed class MainViewModel : ObservableObject
     public ICommand TagSelectedCommand { get; }
     public ICommand AutoTagSelectedCommand { get; }
     public ICommand RefreshDetailsCommand { get; }
+    public ICommand AddFolderTargetCommand { get; }
+    public ICommand BrowseTargetCommand { get; }
+    public ICommand RemoveTargetCommand { get; }
     public ICommand RebuildProjectCommand { get; }
     public ICommand RestartProjectCommand { get; }
     public ICommand UpgradeProjectCommand { get; }
@@ -183,8 +206,7 @@ public sealed class MainViewModel : ObservableObject
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
         _rowButtons = st.RowButtons;
-        _publishGitHub = st.PublishToGitHub;
-        _extraFolders = st.ExtraFolders;
+        LoadTargets(st);
         _paneMode = st.PaneMode is "Details" or "Both" ? st.PaneMode : "Graph";
         _detailsActive = _paneMode != "Graph";
         _graphBottom = st.GraphBottomWhenVertical;
@@ -221,6 +243,9 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        AddFolderTargetCommand = Sync(_ => { if (_ui.PickFolder(null) is { } d) Targets.Add(new PublishTarget { Kind = PublishTarget.Folder, Path = d }); });
+        BrowseTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t && _ui.PickFolder(t.Path) is { } d) t.Path = d; });
+        RemoveTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t) Targets.Remove(t); });
         RebuildProjectCommand = Async(p => p is ProjectRow row ? RebuildProject(row) : Task.CompletedTask);
         RestartProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: false, build: false, startAlways: true) : Task.CompletedTask);
         UpgradeProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: true, build: true, startAlways: false) : Task.CompletedTask);
@@ -257,7 +282,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, PublishToGitHub = PublishToGitHub, ExtraFolders = ExtraFolders.Trim(), PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(),
             };
             _save(st);
@@ -875,9 +900,6 @@ public sealed class MainViewModel : ObservableObject
             RefreshDetailsIfShown(r);
         }
     }
-
-    IEnumerable<string> ExtraFolderList() =>
-        ExtraFolders.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase);
 
     static bool SameFolder(string a, string b)
     {

@@ -476,3 +476,52 @@ public sealed class ParallelUpdateTests : IDisposable
         Assert.False(vm.Busy);
     }
 }
+
+public class TargetTests
+{
+    static MainViewModel Vm(Settings st, List<Settings>? saved = null) => new(new FakeServices(), "9.9.9", st, s => saved?.Add(s));
+
+    [Fact]
+    public void Old_settings_become_targets()
+    {
+        var vm = Vm(new Settings { PublishToGitHub = false, ExtraFolders = "D:\\a; D:\\b" });
+        Assert.Equal(["GitHub", "Folder", "Folder"], vm.Targets.Select(t => t.Kind));
+        Assert.False(vm.Targets[0].Enabled);
+        Assert.Equal(["D:\\a", "D:\\b"], vm.Targets.Skip(1).Select(t => t.Path));
+    }
+
+    [Fact]
+    public void A_new_install_publishes_to_GitHub_by_default()
+    {
+        var vm = Vm(new Settings());
+        var t = Assert.Single(vm.Targets);
+        Assert.True(t.IsGitHub && t.Enabled);
+    }
+
+    [Fact]
+    public void Targets_are_saved_when_changed_and_only_folders_can_be_removed()
+    {
+        var saved = new List<Settings>();
+        var vm = Vm(new Settings(), saved);
+
+        vm.Targets.Add(new PublishTarget { Path = "D:\\shared" });
+        Assert.Equal(["GitHub", "Folder"], saved[^1].Targets.Select(t => t.Kind));
+
+        vm.Targets[1].Enabled = false;
+        Assert.False(saved[^1].Targets[1].Enabled);
+
+        vm.RemoveTargetCommand.Execute(vm.Targets[0]);   // GitHub stays
+        Assert.Equal(2, vm.Targets.Count);
+        vm.RemoveTargetCommand.Execute(vm.Targets[1]);
+        Assert.Single(vm.Targets);
+        Assert.Single(saved[^1].Targets);
+    }
+
+    [Fact]
+    public void Targets_survive_a_json_round_trip()
+    {
+        var s = new Settings { Targets = [new() { Kind = PublishTarget.GitHub, Enabled = false }, new() { Path = "D:\\x" }] };
+        var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(s))!;
+        Assert.Equal([("GitHub", false, ""), ("Folder", true, "D:\\x")], back.Targets.Select(t => (t.Kind, t.Enabled, t.Path)));
+    }
+}
