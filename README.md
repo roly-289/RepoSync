@@ -53,8 +53,9 @@ the pull, so local changes or diverged branches are reported as errors and never
 The **Repos** tab has the table and the main buttons (Load repos, Dry run, Select, Check, Update). Everything else is on the **Settings** tab:
 
 - **GitHub:** the profile and the token.
-- **Folders:** the local folder the repos are cloned into, and the NuGet feed folder.
-- **Publish targets:** a list of where Publish brings packages up to date. GitHub Packages is always listed (tick it on or off);
+- **Folders:** the local folder the repos are cloned into.
+- **Publish targets:** the **NuGet feed** folder comes first (always on: it is the hub packages are collected into), then a list of the
+  other targets Publish brings up to date. GitHub Packages is always listed (tick it on or off);
   **Add folder…** adds another feed folder, for example a shared one. Each target has its own tick box, and folders can be browsed to
   or removed. Settings saved before targets existed are converted automatically.
 - **Options:** theme, *Add -local suffix*, *Auto-tag*, *Include libraries not yet in feed*, *Row buttons*, and the side pane options.
