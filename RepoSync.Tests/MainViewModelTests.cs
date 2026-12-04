@@ -525,3 +525,40 @@ public class TargetTests
         Assert.Equal([("GitHub", false, ""), ("Folder", true, "D:\\x")], back.Targets.Select(t => (t.Kind, t.Enabled, t.Path)));
     }
 }
+
+public sealed class FeedOffTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncFeedOff-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task With_the_feed_off_new_packages_go_to_the_other_targets_but_not_into_the_feed_folder()
+    {
+        var feed = Path.Combine(_root, "feed");
+        var shared = Path.Combine(_root, "shared");
+        Directory.CreateDirectory(feed);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        var proj = Path.Combine(_root, "R", "Lib");
+        Directory.CreateDirectory(proj);
+        File.WriteAllText(Path.Combine(proj, "Lib.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>1.1.0</Version></PropertyGroup></Project>");
+        var bin = Path.Combine(proj, "bin", "Release");
+        Directory.CreateDirectory(bin);
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(bin, "Lib.1.1.0.nupkg"), System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Lib.nuspec").Open()))
+            w.Write("<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Lib</id><version>1.1.0</version></metadata></package>");
+        var vm = new MainViewModel(new FakeServices(), "9.9.9",
+            new Settings { LocalFolder = _root, NuGetFeed = feed, FeedEnabled = false, ExtraFolders = shared, PublishToGitHub = false }, _ => { });
+        var r = new RepoItem { Name = "R" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+        await vm.ScanRepo(r);
+
+        await vm.PublishRepo(r);
+
+        Assert.StartsWith("OK — packed (feed off): Lib 1.1.0", r.Status);
+        Assert.True(File.Exists(Path.Combine(shared, "Lib.1.1.0.nupkg")));
+        Assert.Empty(Directory.GetFiles(feed));
+        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "RepoSync-stage-*").Where(d => Directory.GetFiles(d).Length > 0)); // staging cleaned up
+    }
+}

@@ -270,10 +270,10 @@
         <DockPanel Grid.Column="1"><Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFolderCommand}"/><TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Where the repos are cloned"/></DockPanel></Grid>
       <TextBlock Text="Publish targets" FontWeight="SemiBold" Margin="0,12,0,2"/>
       <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,6"
-                 Text="Publish first moves or packs everything into the NuGet feed folder (the hub, always on), then brings each ticked target up to date with the newest version of every library. Add a folder for another feed, for example a shared one."/>
+                 Text="Publish first moves or packs everything into the NuGet feed folder, then brings each ticked target up to date with the newest version of every library. Untick the feed to send new packages to the other targets only. Add a folder for another feed, for example a shared one."/>
       <DockPanel Margin="0,0,0,4">
-        <CheckBox DockPanel.Dock="Left" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" Margin="0,0,8,0"
-                  ToolTip="Always on: packages are collected here before they go to the other targets"/>
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding FeedEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"
+                  ToolTip="Keep packages in this folder. Off: Publish stages them in a temporary folder and only sends them to the other targets (the folder is still read to see which versions are new, so nothing is remembered between publishes)"/>
         <TextBlock DockPanel.Dock="Left" Width="110" Text="NuGet feed" VerticalAlignment="Center"/>
         <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFeedCommand}"/>
         <TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Packages from bin folders and new packs go here first; every other target is brought up to date from it"/>

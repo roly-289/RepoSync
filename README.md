@@ -54,7 +54,7 @@ The **Repos** tab has the table and the main buttons (Load repos, Dry run, Selec
 
 - **GitHub:** the profile and the token.
 - **Folders:** the local folder the repos are cloned into.
-- **Publish targets:** the **NuGet feed** folder comes first (always on: it is the hub packages are collected into), then a list of the
+- **Publish targets:** the **NuGet feed** folder comes first (the hub packages are collected into; untick it to stage them in a temporary folder and send them to the other targets only), then a list of the
   other targets Publish brings up to date. GitHub Packages is always listed (tick it on or off);
   **Add folder…** adds another feed folder, for example a shared one. Each target has its own tick box, and folders can be browsed to
   or removed. Settings saved before targets existed are converted automatically.

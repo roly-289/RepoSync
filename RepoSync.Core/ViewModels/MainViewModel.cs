@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true; string _paneMode = "Graph";
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true, _feedEnabled = true; string _paneMode = "Graph";
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -63,6 +63,9 @@ public sealed class MainViewModel : ObservableObject
         };
     }
 
+    /// <summary>Whether Publish keeps packages in the NuGet feed folder. Off: it stages them in a temporary folder instead, and the
+    /// feed folder is only read to see which versions are new.</summary>
+    public bool FeedEnabled { get => _feedEnabled; set { if (Set(ref _feedEnabled, value)) Save(); } }
     public bool RowButtons { get => _rowButtons; set { if (Set(ref _rowButtons, value)) Save(); } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
@@ -206,6 +209,7 @@ public sealed class MainViewModel : ObservableObject
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
         _rowButtons = st.RowButtons;
+        _feedEnabled = st.FeedEnabled;
         LoadTargets(st);
         _paneMode = st.PaneMode is "Details" or "Both" ? st.PaneMode : "Graph";
         _detailsActive = _paneMode != "Graph";
@@ -282,7 +286,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(),
             };
             _save(st);
@@ -823,6 +827,7 @@ public sealed class MainViewModel : ObservableObject
 
         Busy = true;
         r.PublishBusy = true;
+        var stagingDirs = new List<string>();
         r.ScanGen++; // ignore any scan still running for this repo
         r.Status = "Working…";
         try
@@ -832,6 +837,10 @@ public sealed class MainViewModel : ObservableObject
             var local = LocalSuffix;
             var feedNow = _feed;
             var none = new Dictionary<string, NuGetVersion>();
+            // With the feed off, packages are staged in a temporary folder and only go to the other targets.
+            var stagingDir = FeedEnabled ? null : Directory.CreateTempSubdirectory("RepoSync-stage-").FullName;
+            if (stagingDir != null) stagingDirs.Add(stagingDir);
+            var staging = stagingDir ?? feedPath;
             var ahead = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feedNow, includeNewProjects: true, localSuffix: local))).Candidates.ToList();
             var ids = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, none, includeNewProjects: true, localSuffix: local)))
                 .Candidates.Select(c => c.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -844,18 +853,21 @@ public sealed class MainViewModel : ObservableObject
             if (ahead.Count > 0)
             {
                 var list = string.Join(", ", ahead.Select(c => $"{c.Id} {c.Version}"));
-                if (dry) done.Add("feed: would add " + list + (PublishToGitHub || ExtraFolderList().Any() ? ", then bring every target up to date" : ""));
+                if (dry) done.Add((FeedEnabled ? "feed: would add " : "would pack ") + list + (PublishToGitHub || ExtraFolderList().Any() ? ", then bring every target up to date" : ""));
                 else
                 {
                     r.SetPack(PackPhase.Packing, ahead);
-                    var results = await Task.Run(() => PackageCollector.PackAsync(ahead, feedPath));
+                    var results = await Task.Run(() => PackageCollector.PackAsync(ahead, staging));
                     var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
                     if (ok.Count > 0)
                     {
-                        var index = new Dictionary<string, NuGetVersion>(feedNow, StringComparer.OrdinalIgnoreCase);
-                        foreach (var x in ok) index[x.Id] = NuGetVersion.Parse(x.Version);
-                        _feed = index;
-                        done.Add("feed: added " + string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}")));
+                        if (FeedEnabled)
+                        {
+                            var index = new Dictionary<string, NuGetVersion>(feedNow, StringComparer.OrdinalIgnoreCase);
+                            foreach (var x in ok) index[x.Id] = NuGetVersion.Parse(x.Version);
+                            _feed = index;
+                        }
+                        done.Add((FeedEnabled ? "feed: added " : "packed (feed off): ") + string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}")));
                     }
                     if (results.Except(ok).FirstOrDefault() is { } bad)
                     { r.Status = $"Publish failed: feed: {bad.Id} {bad.Version}: {bad.Status}" + (done.Count > 0 ? $" ({string.Join("; ", done)})" : ""); return; }
@@ -864,13 +876,15 @@ public sealed class MainViewModel : ObservableObject
 
             // 2. The other targets, each brought up to date with the newest feed version of every library.
             // (A dry run has not added the new packages to the feed, so only the ones already there can be listed.)
-            var targetIds = dry ? ids.Where(id => !ahead.Any(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))).ToList() : ids;
+            // Feed on: every library's newest feed version. Feed off: only what was just packed (nothing is kept to look up).
+            bool IsAhead(string id) => ahead.Any(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+            var targetIds = FeedEnabled ? (dry ? ids.Where(id => !IsAhead(id)).ToList() : ids) : (dry ? [] : ids.Where(IsAhead).ToList());
             if (targetIds.Count > 0)
             {
                 foreach (var folder in ExtraFolderList().Where(f => !SameFolder(f, feedPath)))
-                    Record($"copy to {folder}", await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, feedPath, folder, dry)));
+                    Record($"copy to {folder}", await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, staging, folder, dry)));
                 if (PublishToGitHub)
-                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, feedPath, owner, token, dry)));
+                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, staging, owner, token, dry)));
             }
 
             void Record(string target, IReadOnlyList<PackageResult> results)
@@ -893,6 +907,7 @@ public sealed class MainViewModel : ObservableObject
         catch (Exception ex) { r.Status = "Publish failed: " + (token == "" ? ex.Message : ex.Message.Replace(token, "***")); }
         finally
         {
+            foreach (var d in stagingDirs) try { Directory.Delete(d, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             r.PublishBusy = false;
             Busy = false;
             Save();
