@@ -513,6 +513,7 @@ public sealed class MainViewModel : ObservableObject
     public async Task UpgradeProject(ProjectRow row, bool pull, bool build, bool startAlways)
     {
         if (row.Building || row.FullPath == "") return;
+        if (pull && Busy) { row.Result = "Wait: another update is running"; return; } // UpdateRepos would silently skip the pull
         row.Building = true;
         try
         {
