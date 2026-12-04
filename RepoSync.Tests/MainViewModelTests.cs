@@ -208,12 +208,21 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(vm.Busy);
     }
 
+    void Library(string name, string version)
+    {
+        var dir = Path.Combine(_root, "R", name);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, name + ".csproj"),
+            $"<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>{version}</Version></PropertyGroup></Project>");
+    }
+
     [Fact]
-    public async Task Pack_dry_run_says_what_it_would_do_without_doing_it()
+    public async Task Publish_dry_run_says_what_it_would_do_without_doing_it()
     {
         var feed = Path.Combine(_root, "feed");
         Directory.CreateDirectory(feed);
-        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        Library("Lib", "1.0.0");
         var vm = Vm(new Settings { LocalFolder = _root, NuGetFeed = feed });
         var r = new RepoItem { Name = "R" };
         vm.Repos.Add(r);
@@ -221,9 +230,9 @@ public sealed class MainViewModelTests : IDisposable
         await vm.ScanRepo(r);
         vm.DryRun = true;
 
-        await vm.PackRepo(r);
+        await vm.PublishRepo(r);
 
-        Assert.StartsWith("OK — dry run", r.Status);
+        Assert.StartsWith("OK — dry run, feed: would add Lib 1.0.0", r.Status);
         Assert.Empty(Directory.GetFiles(feed));
         Assert.False(vm.Busy);
     }
@@ -242,7 +251,37 @@ public sealed class MainViewModelTests : IDisposable
 
         await vm.PublishRepo(r);
 
-        Assert.StartsWith("Publish failed: enter the GitHub profile and a write token", r.Status);
+        Assert.StartsWith("Publish failed: GitHub Packages is a target", r.Status);
+    }
+
+    [Fact]
+    public async Task Publish_moves_bin_packages_into_the_feed_and_copies_them_to_the_other_folders()
+    {
+        var feed = Path.Combine(_root, "feed");
+        var shared = Path.Combine(_root, "shared");
+        Directory.CreateDirectory(feed);
+        Library("Lib", "1.1.0");
+        var bin = Path.Combine(_root, "R", "Lib", "bin", "Release");
+        Directory.CreateDirectory(bin);
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(bin, "Lib.1.1.0.nupkg"), System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Lib.nuspec").Open()))
+            w.Write("<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Lib</id><version>1.1.0</version></metadata></package>");
+        var vm = Vm(new Settings { LocalFolder = _root, NuGetFeed = feed, ExtraFolders = shared, PublishToGitHub = false });
+        var r = new RepoItem { Name = "R" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+        await vm.ScanRepo(r);
+
+        await vm.PublishRepo(r);
+
+        Assert.StartsWith("OK — feed: added Lib 1.1.0", r.Status);
+        Assert.Contains("copy to", r.Status);
+        Assert.True(File.Exists(Path.Combine(feed, "Lib.1.1.0.nupkg")));
+        Assert.True(File.Exists(Path.Combine(shared, "Lib.1.1.0.nupkg")));
+        Assert.False(File.Exists(Path.Combine(bin, "Lib.1.1.0.nupkg"))); // moved, not copied
+
+        await vm.PublishRepo(r); // again: every target already has it
+        Assert.Contains("already has Lib 1.1.0", r.Status);
     }
 
     [Fact]

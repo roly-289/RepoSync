@@ -73,10 +73,10 @@ public partial class MainWindow : Window, IViewServices
         (mode == "Details" ? PaneDetails : mode == "Both" ? PaneBoth : PaneGraph).IsChecked = true;
     }
 
-    // Update / Pack / Open / Publish are the four button columns after Last commit; the Details pane has the same buttons.
+    // Update / Open / Publish are the three button columns after Last commit; the Details pane has the same buttons.
     void ApplyRowButtons()
     {
-        for (int i = 4; i <= 7 && i < Grid.Columns.Count; i++)
+        for (int i = 4; i <= 6 && i < Grid.Columns.Count; i++)
             Grid.Columns[i].Visibility = _vm.RowButtons ? Visibility.Visible : Visibility.Collapsed;
     }
 

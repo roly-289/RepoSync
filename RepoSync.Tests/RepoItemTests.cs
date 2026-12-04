@@ -110,11 +110,11 @@ public class RepoItemTests
         };
         var r = new RepoItem();
         r.SetPack(PackPhase.Ready, candidates);
-        Assert.Equal("Pack (2)", r.PackText);
+        Assert.Equal("Publish (2)", r.PackText);
         Assert.Contains("A: 1.0.0 → 1.0.1", r.PackTip);
         Assert.Contains("B: (none) → 2.0.0 (built, in bin)", r.PackTip);
         r.SetPack(PackPhase.Packing, candidates);
-        Assert.Equal("Packing…", r.PackText);
+        Assert.Equal("Publishing…", r.PackText);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class RepoItemTests
             RepoItem.Compact = true;
             var r = new RepoItem();
             r.SetPack(PackPhase.Ready, [new PackCandidate("A", "1.0.1", "1.0.0", "a.csproj")]);
-            Assert.Equal("▣1", r.PackText);
+            Assert.Equal("⇪1", r.PackText);
             r.SetPack(PackPhase.Packing);
             Assert.Equal("…", r.PackText);
         }

@@ -29,7 +29,7 @@ public static partial class PackageCollector
             .ToList();
 
         foreach (var id in ids.Except(latest.Select(p => p.Id), StringComparer.OrdinalIgnoreCase))
-            results.Add(new PackageResult(id, "", "", "Failed: not in the feed yet (Pack it first)", ""));
+            results.Add(new PackageResult(id, "", "", "Failed: no package for it in the feed folder", ""));
 
         if (dryRun)
         {
@@ -65,6 +65,49 @@ public static partial class PackageCollector
         finally
         {
             try { Directory.Delete(work, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return results;
+    }
+
+    /// <summary>
+    /// Copies the highest version in the feed folder of each of the given package IDs into another folder (another feed).
+    /// Packages already there are left alone. With <paramref name="dryRun"/> nothing is copied ("Would copy").
+    /// </summary>
+    public static async Task<IReadOnlyList<PackageResult>> CopyToFolderAsync(
+        IEnumerable<string> packageIds, string feedFolder, string targetFolder, bool dryRun = false)
+    {
+        var feed = Normalize(feedFolder);
+        var ids = packageIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var latest = ReadAll(Directory.EnumerateFiles(feed, "*.nupkg").Where(f => !IsSymbolsPackage(f)), [])
+            .Where(p => ids.Contains(p.Id))
+            .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(p => p.Version).First())
+            .OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var results = ids.Except(latest.Select(p => p.Id), StringComparer.OrdinalIgnoreCase)
+            .Select(id => new PackageResult(id, "", "", "Failed: no package for it in the feed folder", "")).ToList();
+        foreach (var p in latest)
+        {
+            var version = p.Version.ToNormalizedString();
+            var destination = Path.Combine(targetFolder, Path.GetFileName(p.Path));
+            string status;
+            if (File.Exists(destination)) status = "Already there";
+            else if (dryRun) status = "Would copy";
+            else
+            {
+                try
+                {
+                    Directory.CreateDirectory(targetFolder);
+                    await Task.Run(() => File.Copy(p.Path, destination));
+                    status = "Copied";
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    status = "Failed: " + ex.Message;
+                }
+            }
+            results.Add(new PackageResult(p.Id, version, "", status, p.Path));
         }
         return results;
     }

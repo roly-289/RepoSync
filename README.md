@@ -35,7 +35,7 @@ Re-running **Load repos** merges into the list, so existing rows keep their bran
 |---|---|
 | Branch / Last commit | What is checked out now, and its first commit-message line. Changes after an update are animated. |
 | Update | Updates just that repo. |
-| Pack | Packs the repo's libraries into the NuGet feed. See below. |
+| Publish | Packs what is in `bin` (or could be) into the NuGet feed, then brings every publish target up to date. See below. |
 | Open | Opens the repo's solution file. If there are several, **▾** lists them. |
 | Last updated | Time today, `Yesterday`, a weekday for the past week, otherwise the date. |
 | Status | ✔ fine · ↻ out of sync with the remote · ✘ failed · – not cloned · … busy |
@@ -48,33 +48,29 @@ The panel on the right shows the selected repo's commit graph (latest 300 commit
 The branch with the most recent commit, by committer date, among the `origin/*` branches. `--ff-only` is used for
 the pull, so local changes or diverged branches are reported as errors and never overwritten.
 
-### Pack
+### Publish (one button, several targets)
 
-Set a **NuGet feed** folder. A repo's **Pack** button is enabled when it contains **library** projects (not
-`Exe`/`WinExe`, unless packed as a tool) whose version is ahead of the packages in the feed. The button
-shows how many, and its tooltip lists them. A moving bar shows while the repo is scanned or packed. Tick
-**Include libraries not yet in feed** to also allow libraries that have never been packed.
+Set a **NuGet feed** folder. The row's **Publish** button does everything in one go:
 
-Packages already built into a project's `bin` folder and newer than the feed are collected as they are (moved into
-the feed, no rebuild). A library project whose package is already built is collected rather than repacked.
+1. **Collects or packs.** Anything already built into a project's `bin` folder and newer than the feed is moved into the feed
+   (no rebuild). Library projects (not `Exe`/`WinExe`, unless packed as a tool) that are ahead of the feed, or have never been
+   packed, are built with `dotnet pack -c Release` and the `.nupkg` goes into the feed.
+2. **Brings every target up to date** with the newest version of each library: the **Also publish to** folders (separate
+   several with `;`, for example a shared feed) get a copy if they lack it, and **GitHub Packages** gets a push if ticked.
+   Versions a target already has are skipped.
 
-Pack stays enabled when nothing is ahead of the feed: clicking it then packs libraries that have never been packed
-(the first package).
+The button shows how many packages are ahead of the feed, and its tooltip lists them; a moving bar shows while it works.
+Tick **Include libraries not yet in feed** to count libraries that have never been packed in that badge. Publish always packs them.
 
-Clicking **Pack** runs `dotnet pack -c Release` for each project and moves the `.nupkg` into the feed.
+GitHub Packages is the NuGet registry of the profile (`https://nuget.pkg.github.com/<profile>/index.json`). Use a classic token
+with `write:packages` (and `read:packages`) in the *Token* box. The token is read by `dotnet` from an environment variable through
+a temporary NuGet.config, so it never appears on a command line. Add `<RepositoryUrl>` to the projects to link each package to
+its repo. Untick **GitHub Packages** to publish to folders only (no token needed).
 
 A `-local` version label (UIKit's default for a local build) is dropped when packing: `2.0.0-local` is packed as the release
 `2.0.0` (the plain version is passed to `dotnet pack`), and a `-local` package built into `bin` is not collected. Other labels
 such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instead: `2.0.0` is packed as `2.0.0-local`
 (and `-local` packages built into `bin` are collected). It is off by default.
-
-### Publish
-
-**Publish** pushes the newest feed version of each package from the repo's library projects to the GitHub Packages NuGet
-registry of the profile (`https://nuget.pkg.github.com/<profile>/index.json`). Versions GitHub already has are skipped.
-Use a classic token with `write:packages` (and `read:packages`) in the *Token* box; it is used for Publish too.
-The token is read by `dotnet` from an environment variable through a temporary NuGet.config, so it never appears on a
-command line. Add `<RepositoryUrl>` to the projects to link each package to its repo.
 
 ### Merge and tag
 
@@ -93,7 +89,7 @@ on demand, even with the box off.
 
 ### Dry run
 
-Tick **Dry run** and Update only checks the remote, while Pack and Publish only say what they would do.
+Tick **Dry run** and Update only checks the remote, while Publish only says what it would do.
 
 ### Right-click menu
 
@@ -108,7 +104,7 @@ font shrinks. **Show graph** hides the commit graph, and **Graph at bottom when 
 ### Details pane and apps
 
 The side pane shows **Graph**, **Details** or **Both**. Details lists, for the selected repo, each library package (project, bin, NuGet feed and
-GitHub Packages versions, and what to do next), every project and why Pack treats it as a library or not, and has the action buttons.
+GitHub Packages versions, and what to do next), every project and why Publish treats it as a library or not, and has the action buttons.
 
 Each app (Exe/WinExe project) has three buttons:
 

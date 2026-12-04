@@ -15,6 +15,8 @@ public class Settings
     public bool ShowGraph { get; set; } = true;
     public string PaneMode { get; set; } = "Graph"; // side pane: Graph, Details or Both
     public bool AutoTag { get; set; }
+    public bool PublishToGitHub { get; set; } = true;   // a Publish target: GitHub Packages
+    public string ExtraFolders { get; set; } = "";       // more Publish targets: folders (";"-separated), e.g. a shared feed
     public bool RowButtons { get; set; } = true; // Update / Pack / Open / Publish on every row
     public bool LocalSuffix { get; set; } // pack as x.y.z-local
     public bool GraphBottomWhenVertical { get; set; }

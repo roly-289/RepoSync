@@ -10,16 +10,16 @@ public partial class MainWindow
     bool _compact;
     DataGridLength[]? _wideCols;
 
-    // Column order in MainWindow.xaml: Select, Repo, Branch, Last commit, Update, Pack, Open, Publish, Private, Last updated, Status, Message.
+    // Column order in MainWindow.xaml: Select, Repo, Branch, Last commit, Update, Open, Publish, Private, Last updated, Status, Message.
     static readonly (string Full, string Symbol)[] Heads =
     [
-        ("Select", "☑"), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""), ("", ""),
+        ("Select", "☑"), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""),
         ("Private", "🔒"), ("Last updated", "🕒"), ("Status", "✔"), ("Message", "✉"),
     ];
 
     static readonly DataGridLength[] NarrowCols =
     [
-        new(30), new(88), new(72), new(130), new(32), new(40), new(58), new(32), new(28), new(60), new(30),
+        new(30), new(88), new(72), new(130), new(32), new(58), new(40), new(28), new(60), new(30),
         new(1, DataGridLengthUnitType.Star),
     ];
 
@@ -31,7 +31,7 @@ public partial class MainWindow
         ("TxtCheck", "Check for updates", "⟳"), ("TxtPull", "Pull latest & checkout latest branch", "⇩ Pull"),
         ("TxtLoad", "Load repos", "☁"), ("TxtBrowse", "Browse…", "…"),
         ("TxtProfile", "GitHub profile:", "👤"), ("TxtToken", "Token (optional):", "🔑"), ("TxtTheme", "Theme:", "◐"),
-        ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtDryRun", "Dry run", "◌"), ("TxtAutoTag", "Auto-tag", "🏷"), ("TxtLocal", "Add -local suffix", "-L"), ("TxtShowGraph", "Show side pane", "◨"), ("TxtGraphBottom", "Pane at bottom when vertical", "⤓"), ("TxtRowButtons", "Row buttons", "▦"),
+        ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtTargets", "Also publish to:", "⇪"), ("TxtGitHubTarget", "GitHub Packages", "GH"), ("TxtDryRun", "Dry run", "◌"), ("TxtAutoTag", "Auto-tag", "🏷"), ("TxtLocal", "Add -local suffix", "-L"), ("TxtShowGraph", "Show side pane", "◨"), ("TxtGraphBottom", "Pane at bottom when vertical", "⤓"), ("TxtRowButtons", "Row buttons", "▦"),
         ("TxtIncludeNew", "Include libraries not yet in feed", "+new"),
     ];
 
@@ -63,7 +63,7 @@ public partial class MainWindow
                 : full;
             if (col is DataGridTemplateColumn mc && i == Heads.Length - 1)
                 mc.CellTemplate = (DataTemplate)FindResource(on ? "MsgNarrow" : "MsgWide");
-            if (col is DataGridTextColumn tc && i != 9)
+            if (col is DataGridTextColumn tc && i != 8)
             {
                 if (on) tc.ElementStyle = (Style)FindResource("WrapText");
                 else tc.ClearValue(DataGridTextColumn.ElementStyleProperty);

@@ -38,21 +38,23 @@ public class RepoItem : INotifyPropertyChanged
     [JsonIgnore] public PackPhase Pack => _pack;
     [JsonIgnore] public bool PackEnabled => _pack is PackPhase.Ready or PackPhase.None; // None: click to include libraries not yet in the feed
     bool _publishBusy;
-    [JsonIgnore] public bool PublishBusy { get => _publishBusy; set { _publishBusy = value; Raise(nameof(PublishEnabled)); } }
+    [JsonIgnore] public bool PublishBusy { get => _publishBusy; set { _publishBusy = value; Raise(nameof(PublishEnabled)); Raise(nameof(Shipping)); } }
     [JsonIgnore] public bool PublishEnabled => !_publishBusy && _pack is not (PackPhase.Unknown or PackPhase.Packing);
+    /// <summary>A scan, pack or publish is running (the button shows a progress bar).</summary>
+    [JsonIgnore] public bool Shipping => PackBusy || _publishBusy;
     [JsonIgnore] public bool PackBusy => _pack is PackPhase.Scanning or PackPhase.Packing;
     /// <summary>Vertical mode shows symbols instead of words.</summary>
     public static bool Compact { get; set; }
     public void RefreshText() => Raise(nameof(PackText));
     [JsonIgnore] public string PackText => Compact
-        ? _pack switch { PackPhase.Ready => $"▣{_candidates.Count}", PackPhase.Packing => "…", _ => "▣" }
-        : _pack switch { PackPhase.Ready => $"Pack ({_candidates.Count})", PackPhase.Packing => "Packing…", _ => "Pack" };
+        ? _pack switch { PackPhase.Ready => $"⇪{_candidates.Count}", PackPhase.Packing => "…", _ => "⇪" }
+        : _pack switch { PackPhase.Ready => $"Publish ({_candidates.Count})", PackPhase.Packing => "Publishing…", _ => "Publish" };
     [JsonIgnore] public string PackTip => _pack switch
     {
         PackPhase.Scanning => "Scanning projects…",
-        PackPhase.Packing => "Packing…",
-        PackPhase.None => "Nothing is ahead of the NuGet feed. Click to pack libraries that are not in the feed yet (first package).",
-        PackPhase.Ready => string.Join("\n", _candidates.Select(c => $"{c.Id}: {c.ExistingVersion} → {c.Version}{(c.PackagePath != null ? " (built, in bin)" : "")}")),
+        PackPhase.Packing => "Publishing…",
+        PackPhase.None => "Nothing is ahead of the NuGet feed. Click to publish anyway: libraries never packed are packed, and every target is brought up to date.",
+        PackPhase.Ready => "To add to the feed, then copy to every target:\n" + string.Join("\n", _candidates.Select(c => $"{c.Id}: {c.ExistingVersion} → {c.Version}{(c.PackagePath != null ? " (built, in bin)" : "")}")),
         _ => _packNote != "" ? _packNote : "Not scanned",
     };
 
@@ -61,7 +63,7 @@ public class RepoItem : INotifyPropertyChanged
         _pack = phase;
         _candidates = candidates ?? [];
         _packNote = note;
-        foreach (var n in new[] { nameof(Pack), nameof(PackEnabled), nameof(PackBusy), nameof(PublishEnabled), nameof(PackText), nameof(PackTip) })
+        foreach (var n in new[] { nameof(Pack), nameof(PackEnabled), nameof(PackBusy), nameof(Shipping), nameof(PublishEnabled), nameof(PackText), nameof(PackTip) })
             Raise(n);
     }
 

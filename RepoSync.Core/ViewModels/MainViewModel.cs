@@ -23,7 +23,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Settings ------------------------------------------------------------------------------------------
 
     string _profile = "", _token = "", _folder = "", _feedFolder = "", _theme = "Dark";
-    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true; string _paneMode = "Graph";
+    bool _includeNew, _showGraph = true, _graphBottom, _dryRun, _autoTag, _localSuffix, _rowButtons = true, _publishGitHub = true; string _extraFolders = "", _paneMode = "Graph";
 
     public string Profile { get => _profile; set => Set(ref _profile, value); }
     /// <summary>Read token: lists repos.</summary>
@@ -39,6 +39,10 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
     public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
     /// <summary>Show the Update / Pack / Open / Publish buttons on every row (the Details pane has them too).</summary>
+    /// <summary>Publish target: GitHub Packages (needs the profile and a write:packages token).</summary>
+    public bool PublishToGitHub { get => _publishGitHub; set { if (Set(ref _publishGitHub, value)) Save(); } }
+    /// <summary>Publish targets: more folders (";"-separated), each brought up to date with the feed.</summary>
+    public string ExtraFolders { get => _extraFolders; set { if (Set(ref _extraFolders, value)) Save(); } }
     public bool RowButtons { get => _rowButtons; set { if (Set(ref _rowButtons, value)) Save(); } }
     public bool GraphBottom { get => _graphBottom; set { if (Set(ref _graphBottom, value)) Save(); } }
     /// <summary>When set, Update only checks and Pack / Publish only say what they would do.</summary>
@@ -125,7 +129,6 @@ public sealed class MainViewModel : ObservableObject
     public ICommand CheckCommand { get; }
     public ICommand UpdateCommand { get; }
     public ICommand UpdateRowCommand { get; }
-    public ICommand PackRowCommand { get; }
     public ICommand PublishRowCommand { get; }
     public ICommand OpenRowCommand { get; }
     public ICommand CheckSelectedCommand { get; }
@@ -180,6 +183,8 @@ public sealed class MainViewModel : ObservableObject
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
         _rowButtons = st.RowButtons;
+        _publishGitHub = st.PublishToGitHub;
+        _extraFolders = st.ExtraFolders;
         _paneMode = st.PaneMode is "Details" or "Both" ? st.PaneMode : "Graph";
         _detailsActive = _paneMode != "Graph";
         _graphBottom = st.GraphBottomWhenVertical;
@@ -210,7 +215,6 @@ public sealed class MainViewModel : ObservableObject
         CheckCommand = Async(_ => CheckRepos(Repos.ToList()), CanStartUpdate);
         UpdateCommand = Async(_ => UpdateOrCheck(Repos.Where(r => r.IsSelected).ToList()), CanStartUpdate);
         UpdateRowCommand = Async(p => p is RepoItem r ? UpdateOrCheck([r]) : Task.CompletedTask, CanStartUpdate);
-        PackRowCommand = Async(p => p is RepoItem r ? PackRepo(r) : Task.CompletedTask, _ => !Busy);
         PublishRowCommand = Async(p => p is RepoItem r ? PublishRepo(r) : Task.CompletedTask, _ => !Busy);
         OpenRowCommand = Sync(p => { if (p is RepoItem r && r.DefaultSolution() is { } path) OpenSolution(path, r); });
         CheckSelectedCommand = Async(_ => CheckRepos(SelectedRows.ToList()), CanStartUpdate);
@@ -253,7 +257,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, PublishToGitHub = PublishToGitHub, ExtraFolders = ExtraFolders.Trim(), PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(),
             };
             _save(st);
@@ -777,117 +781,107 @@ public sealed class MainViewModel : ObservableObject
         finally { _scanGate.Release(); }
     }
 
-    public async Task PackRepo(RepoItem r)
-    {
-        if (Busy || r.Pack is not (PackPhase.Ready or PackPhase.None) || _feedPath == "" || _feed == null) return;
-        if (DryRun) // list what would happen, change nothing
-        {
-            r.Status = r.Pack == PackPhase.Ready
-                ? "OK — dry run, would add to feed: " + string.Join(", ", r.PackCandidates.Select(c => $"{c.Id} {c.Version}"))
-                : "OK — dry run, nothing is ahead of the feed (a first package would be made for libraries not yet in it)";
-            return;
-        }
-        Busy = true;
-        var candidates = r.PackCandidates.ToList();
-        var firstPackage = r.Pack == PackPhase.None;
-        r.ScanGen++; // ignore any scan that is still running for this repo
-        r.SetPack(firstPackage ? PackPhase.Scanning : PackPhase.Packing, candidates);
-        r.Status = "Working…";
-        try
-        {
-            if (firstPackage) // nothing was ahead of the feed: include libraries that were never packed (initial package)
-            {
-                var dir = RepoFolder(r);
-                var feed = _feed; var feedPath = _feedPath;
-                candidates = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feed, includeNewProjects: true, localSuffix: LocalSuffix))).Candidates.ToList();
-                if (candidates.Count == 0) { r.Status = "OK — no library projects to pack"; return; }
-                r.SetPack(PackPhase.Packing, candidates);
-            }
-            var results = await Task.Run(() => PackageCollector.PackAsync(candidates, _feedPath));
-            var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
-            var failed = results.Except(ok).ToList();
-
-            if (ok.Count > 0 && _feed != null) // keep the feed index current
-            {
-                var feed = new Dictionary<string, NuGetVersion>(_feed, StringComparer.OrdinalIgnoreCase);
-                foreach (var p in ok) feed[p.Id] = NuGetVersion.Parse(p.Version);
-                _feed = feed;
-            }
-            r.Status = failed.Count == 0
-                ? $"OK — added to feed: {string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}"))}"
-                : $"Pack failed: {failed[0].Id} {failed[0].Version}: {failed[0].Status}";
-        }
-        catch (Exception ex) { r.Status = "Pack failed: " + ex.Message; }
-        finally
-        {
-            Busy = false;
-            Save();
-            _ = ScanRepo(r); // whatever is still ahead (e.g. after a failure) stays enabled
-            RefreshDetailsIfShown(r);
-        }
-    }
-
-    // ---- Publish: push a repo's packages (latest version in the feed folder) to GitHub Packages ------------
-
+    /// <summary>
+    /// One button, several targets. Everything in the repo's bin folders, and anything that could be there (libraries ahead of the feed
+    /// or never packed), is moved or packed into the NuGet feed folder; then the newest version of each library is brought up to date in
+    /// every other target: the extra folders, and GitHub Packages.
+    /// </summary>
     public async Task PublishRepo(RepoItem r)
     {
-        if (Busy || _feedPath == "" || !r.PublishEnabled) return;
+        if (Busy || !r.PublishEnabled) return;
+        if (_feedPath == "" || _feed == null) { r.Status = "Publish failed: set the NuGet feed folder first"; return; }
         var token = Token.Trim();
         var owner = ProfileName();
-        if (!DryRun && (token == "" || owner == "")) { r.Status = "Publish failed: enter the GitHub profile and a write token (write:packages)"; return; }
+        var dry = DryRun;
+        if (!dry && PublishToGitHub && (token == "" || owner == ""))
+        { r.Status = "Publish failed: GitHub Packages is a target, so enter the GitHub profile and a token (write:packages), or untick it"; return; }
 
         Busy = true;
         r.PublishBusy = true;
+        r.ScanGen++; // ignore any scan still running for this repo
         r.Status = "Working…";
         try
         {
-            // The repo's library projects name the packages; the feed folder holds the built versions.
             var dir = RepoFolder(r);
             var feedPath = _feedPath;
-            var dry = DryRun;
-            var all = await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, new Dictionary<string, NuGetVersion>(), includeNewProjects: true));
-            var ids = all.Candidates.Select(c => c.Id).Distinct().ToList();
+            var local = LocalSuffix;
+            var feedNow = _feed;
+            var none = new Dictionary<string, NuGetVersion>();
+            var ahead = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feedNow, includeNewProjects: true, localSuffix: local))).Candidates.ToList();
+            var ids = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, none, includeNewProjects: true, localSuffix: local)))
+                .Candidates.Select(c => c.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (ids.Count == 0) { r.Status = "OK — no library projects to publish"; return; }
 
-            // Packages already built into a bin folder (a build with GeneratePackageOnBuild, or Rebuild/Upgrade) and newer than the feed
-            // are collected into the feed first, or Publish would push the older version the feed still has. Nothing is built here:
-            // a project that is ahead of the feed but has no built package needs Pack.
-            var feedNow = _feed ?? new Dictionary<string, NuGetVersion>();
-            var ahead = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, feedNow, includeNewProjects: false, localSuffix: LocalSuffix))).Candidates;
-            var built = ahead.Where(c => c.PackagePath != null).ToList();
-            var notBuilt = ahead.Where(c => c.PackagePath == null).Select(c => $"{c.Id} {c.Version}").ToList();
-            var collected = new List<string>();
-            if (built.Count > 0 && !dry)
+            var done = new List<string>();
+            var failures = new List<string>();
+
+            // 1. The feed folder: built packages are moved in from bin, the rest are packed.
+            if (ahead.Count > 0)
             {
-                var packed = await Task.Run(() => PackageCollector.PackAsync(built, feedPath));
-                var good = packed.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
-                if (packed.Except(good).FirstOrDefault() is { } bad) { r.Status = $"Publish failed: could not collect {bad.Id} {bad.Version}: {bad.Status}"; return; }
-                collected = good.Select(x => $"{x.Id} {x.Version}").ToList();
-                var index = new Dictionary<string, NuGetVersion>(feedNow, StringComparer.OrdinalIgnoreCase);
-                foreach (var x in good) index[x.Id] = NuGetVersion.Parse(x.Version);
-                _feed = index;
+                var list = string.Join(", ", ahead.Select(c => $"{c.Id} {c.Version}"));
+                if (dry) done.Add("feed: would add " + list + (PublishToGitHub || ExtraFolderList().Any() ? ", then bring every target up to date" : ""));
+                else
+                {
+                    r.SetPack(PackPhase.Packing, ahead);
+                    var results = await Task.Run(() => PackageCollector.PackAsync(ahead, feedPath));
+                    var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
+                    if (ok.Count > 0)
+                    {
+                        var index = new Dictionary<string, NuGetVersion>(feedNow, StringComparer.OrdinalIgnoreCase);
+                        foreach (var x in ok) index[x.Id] = NuGetVersion.Parse(x.Version);
+                        _feed = index;
+                        done.Add("feed: added " + string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}")));
+                    }
+                    if (results.Except(ok).FirstOrDefault() is { } bad)
+                    { r.Status = $"Publish failed: feed: {bad.Id} {bad.Version}: {bad.Status}" + (done.Count > 0 ? $" ({string.Join("; ", done)})" : ""); return; }
+                }
             }
 
-            var results = await Task.Run(() => PackageCollector.PublishAsync(ids, feedPath, owner, token, dry));
-            var failed = results.FirstOrDefault(x => x.Status.StartsWith("Failed"));
-            var would = results.Where(x => x.Status == "Would publish").ToList();
-            var pushed = results.Where(x => x.Status == "Published").ToList();
-            var skipped = results.Where(x => x.Status == "Already published").ToList();
-            r.Status = failed != null ? $"Publish failed: {failed.Id} {failed.Version}: {failed.Status}"
-                : would.Count > 0 ? $"OK — dry run, would publish {string.Join(", ", would.Select(x => $"{x.Id} {x.Version}"))}"
-                : pushed.Count > 0 ? $"OK — published {string.Join(", ", pushed.Select(x => $"{x.Id} {x.Version}"))}"
-                : $"OK — already on GitHub Packages: {string.Join(", ", skipped.Select(x => $"{x.Id} {x.Version}"))}";
-            if (collected.Count > 0) r.Status += $" (first collected from bin: {string.Join(", ", collected)})";
-            if (dry && built.Count > 0) r.Status += $" (would first collect from bin: {string.Join(", ", built.Select(c => $"{c.Id} {c.Version}"))})";
-            if (notBuilt.Count > 0) r.Status += $" — ahead of the feed and not packed yet, use Pack: {string.Join(", ", notBuilt)}";
+            // 2. The other targets, each brought up to date with the newest feed version of every library.
+            // (A dry run has not added the new packages to the feed, so only the ones already there can be listed.)
+            var targetIds = dry ? ids.Where(id => !ahead.Any(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase))).ToList() : ids;
+            if (targetIds.Count > 0)
+            {
+                foreach (var folder in ExtraFolderList().Where(f => !SameFolder(f, feedPath)))
+                    Record($"copy to {folder}", await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, feedPath, folder, dry)));
+                if (PublishToGitHub)
+                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, feedPath, owner, token, dry)));
+            }
+
+            void Record(string target, IReadOnlyList<PackageResult> results)
+            {
+                static string Names(IEnumerable<PackageResult> x) => string.Join(", ", x.Select(p => $"{p.Id} {p.Version}"));
+                var parts = new List<string>();
+                foreach (var (status, verb) in new[] { ("Published", "published"), ("Copied", "copied"), ("Would publish", "would publish"), ("Would copy", "would copy"),
+                                                       ("Already published", "already has"), ("Already there", "already has") })
+                    if (results.Where(p => p.Status == status).ToList() is { Count: > 0 } set) parts.Add($"{verb} {Names(set)}");
+                if (parts.Count > 0) done.Add($"{target}: {string.Join(", ", parts)}");
+                foreach (var f in results.Where(p => p.Status.StartsWith("Failed")))
+                    failures.Add($"{target}: {f.Id} {f.Version}: {f.Status}".Replace("  ", " "));
+            }
+
+            var summary = string.Join("; ", done);
+            r.Status = failures.Count > 0 ? $"Publish failed: {string.Join("; ", failures)}" + (done.Count > 0 ? $" (done: {summary})" : "")
+                : done.Count == 0 ? "OK — nothing to do: no targets besides the feed folder"
+                : (dry ? "OK — dry run, " : "OK — ") + summary;
         }
-        catch (Exception ex) { r.Status = "Publish failed: " + ex.Message.Replace(token, "***"); }
+        catch (Exception ex) { r.Status = "Publish failed: " + (token == "" ? ex.Message : ex.Message.Replace(token, "***")); }
         finally
         {
             r.PublishBusy = false;
             Busy = false;
             Save();
+            _ = ScanRepo(r); // what is still ahead (after a failure) stays visible on the button
             RefreshDetailsIfShown(r);
         }
+    }
+
+    IEnumerable<string> ExtraFolderList() =>
+        ExtraFolders.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    static bool SameFolder(string a, string b)
+    {
+        try { return string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase); }
+        catch (ArgumentException) { return false; }
     }
 }
