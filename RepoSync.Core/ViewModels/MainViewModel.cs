@@ -161,6 +161,8 @@ public sealed class MainViewModel : ObservableObject
     public ICommand TagSelectedCommand { get; }
     public ICommand AutoTagSelectedCommand { get; }
     public ICommand RefreshDetailsCommand { get; }
+    public ICommand CancelCommand { get; }
+    public ICommand OpenLogCommand { get; }
     public ICommand AddFolderTargetCommand { get; }
     public ICommand BrowseTargetCommand { get; }
     public ICommand RemoveTargetCommand { get; }
@@ -190,8 +192,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <param name="settings">What to start from (default: the saved settings).</param>
     /// <param name="save">How settings are saved (default: to %APPDATA%\RepoSync\settings.json).</param>
-    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null)
+    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null, ActivityLog? log = null)
     {
+        _log = log;
         _ui = ui;
         _version = version;
         _title = $"Repo Sync v{version}";
@@ -247,6 +250,8 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        CancelCommand = Sync(_ => { foreach (var c in _cancellable.ToList()) c.Cancel(); }, _ => CanCancel);
+        OpenLogCommand = Sync(_ => { if (_log != null && File.Exists(_log.Path)) _ui.OpenPath(_log.Path); else _ui.ShowMessage("Nothing has been logged yet."); });
         AddFolderTargetCommand = Sync(_ => { if (_ui.PickFolder(null) is { } d) Targets.Add(new PublishTarget { Kind = PublishTarget.Folder, Path = d }); });
         BrowseTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t && _ui.PickFolder(t.Path) is { } d) t.Path = d; });
         RemoveTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t) Targets.Remove(t); });
@@ -435,6 +440,7 @@ public sealed class MainViewModel : ObservableObject
                     _ui.FlashOutcome(r, changed);
                 }
                 if (AutoTag && r.Status.StartsWith("OK")) await AutoTagOne(r, root, dry: false);
+                Log(r.Name, "update: " + r.Status);
             }
         }
         finally
@@ -468,6 +474,33 @@ public sealed class MainViewModel : ObservableObject
         GraphInfo = $"{r.Name}: {info}";
     }
 
+    // ---- Log and cancel ---------------------------------------------------------------------------------------
+
+    readonly ActivityLog? _log;
+    readonly List<CancellationTokenSource> _cancellable = [];
+
+    void Log(string source, string text) => _log?.Write(source, text);
+
+    /// <summary>True while a publish, pack or rebuild runs that Cancel can stop.</summary>
+    public bool CanCancel => _cancellable.Count > 0;
+
+    CancellationTokenSource BeginCancellable()
+    {
+        var cts = new CancellationTokenSource();
+        _cancellable.Add(cts);
+        Raise(nameof(CanCancel));
+        RaiseAllCanExecute();
+        return cts;
+    }
+
+    void EndCancellable(CancellationTokenSource cts)
+    {
+        _cancellable.Remove(cts);
+        cts.Dispose();
+        Raise(nameof(CanCancel));
+        RaiseAllCanExecute();
+    }
+
     // ---- Details: what is known about the selected repo ---------------------------------------------------------
 
     int _detailsSeq;
@@ -491,6 +524,7 @@ public sealed class MainViewModel : ObservableObject
         {
             $"Folder: {dir}",
             $"Branch: {(r.Branch == "" ? "—" : r.Branch)}    Last commit: {(r.LastCommit == "" ? "—" : r.LastCommit)}",
+            r.LastPublished is { } lp ? $"Last publish: {lp:ddd HH:mm} — {r.PublishNote}" : "Last publish: never from here",
             $"Remote: {(r.RemoteState == "" ? "not checked" : r.RemoteState)}    Last updated: {(r.LastUpdatedText == "" ? "never" : r.LastUpdatedText)}",
             $"{(r.Private ? "Private" : "Public")} repo    Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
         });
@@ -559,13 +593,15 @@ public sealed class MainViewModel : ObservableObject
         if (row.Building || row.FullPath == "") return;
         row.Building = true;
         row.Result = "Building…";
+        var cts = BeginCancellable();
         try
         {
-            await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath));
+            await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, null, cts.Token));
             row.Result = "Rebuilt " + DateTime.Now.ToString("HH:mm");
         }
+        catch (OperationCanceledException) { row.Result = "Rebuild cancelled"; }
         catch (Exception ex) { row.Result = "Rebuild failed: " + ex.Message; }
-        finally { row.Building = false; }
+        finally { EndCancellable(cts); row.Building = false; Log(row.Repo?.Name ?? row.Project, $"rebuild {row.Project}: {row.Result}"); }
     }
 
     /// <summary>
@@ -578,6 +614,7 @@ public sealed class MainViewModel : ObservableObject
         if (row.Building || row.FullPath == "") return;
         if (pull && (_busy || (row.Repo != null && _active.Contains(row.Repo)))) { row.Result = "Wait: this repo is being updated or another operation is running"; return; } // UpdateRepos would silently skip the pull
         row.Building = true;
+        var cts = BeginCancellable();
         try
         {
             if (pull && row.Repo is { } repo)
@@ -597,7 +634,7 @@ public sealed class MainViewModel : ObservableObject
                 if (staging != null)
                 {
                     row.Result = "Building…";
-                    await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, staging));
+                    await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, staging, cts.Token));
                 }
                 if (!_ui.Confirm("RepoSync will close and start again to finish.", "Restart RepoSync"))
                 {
@@ -622,7 +659,7 @@ public sealed class MainViewModel : ObservableObject
             if (build)
             {
                 row.Result = "Building…";
-                await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath));
+                await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, null, cts.Token));
             }
             var start = wasRunning || startAlways;
             if (start)
@@ -638,8 +675,9 @@ public sealed class MainViewModel : ObservableObject
                 _ => "Restarted " + stamp,
             };
         }
+        catch (OperationCanceledException) { row.Result = "Cancelled"; }
         catch (Exception ex) { row.Result = "Failed: " + ex.Message; }
-        finally { row.Building = false; }
+        finally { EndCancellable(cts); row.Building = false; Log(row.Repo?.Name ?? row.Project, $"{(pull ? "upgrade" : "restart")} {row.Project}: {row.Result}"); }
     }
 
     // ---- Open: the repo's solution file --------------------------------------------------------------------
@@ -828,6 +866,8 @@ public sealed class MainViewModel : ObservableObject
         Busy = true;
         r.PublishBusy = true;
         var stagingDirs = new List<string>();
+        var cts = BeginCancellable();
+        var ct = cts.Token;
         r.ScanGen++; // ignore any scan still running for this repo
         r.Status = "Working…";
         try
@@ -857,7 +897,7 @@ public sealed class MainViewModel : ObservableObject
                 else
                 {
                     r.SetPack(PackPhase.Packing, ahead);
-                    var results = await Task.Run(() => PackageCollector.PackAsync(ahead, staging));
+                    var results = await Task.Run(() => PackageCollector.PackAsync(ahead, staging, null, ct));
                     var ok = results.Where(x => x.Status is "Collected" || x.Status.StartsWith("Packed")).ToList();
                     if (ok.Count > 0)
                     {
@@ -884,7 +924,7 @@ public sealed class MainViewModel : ObservableObject
                 foreach (var folder in ExtraFolderList().Where(f => !SameFolder(f, feedPath)))
                     Record($"copy to {folder}", await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, staging, folder, dry)));
                 if (PublishToGitHub)
-                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, staging, owner, token, dry)));
+                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, staging, owner, token, dry, ct)));
             }
 
             void Record(string target, IReadOnlyList<PackageResult> results)
@@ -900,13 +940,18 @@ public sealed class MainViewModel : ObservableObject
             }
 
             var summary = string.Join("; ", done);
+            if (failures.Count == 0 && !dry && done.Count > 0 && done.Any(d => !d.Contains("already has")))
+            { r.LastPublished = DateTime.Now; r.PublishNote = string.Join("; ", done); }
             r.Status = failures.Count > 0 ? $"Publish failed: {string.Join("; ", failures)}" + (done.Count > 0 ? $" (done: {summary})" : "")
                 : done.Count == 0 ? "OK — nothing to do: no targets besides the feed folder"
                 : (dry ? "OK — dry run, " : "OK — ") + summary;
         }
+        catch (OperationCanceledException) { r.Status = "Publish cancelled (anything already moved into the feed stays there)"; }
         catch (Exception ex) { r.Status = "Publish failed: " + (token == "" ? ex.Message : ex.Message.Replace(token, "***")); }
         finally
         {
+            EndCancellable(cts);
+            Log(r.Name, "publish: " + r.Status);
             foreach (var d in stagingDirs) try { Directory.Delete(d, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             r.PublishBusy = false;
             Busy = false;

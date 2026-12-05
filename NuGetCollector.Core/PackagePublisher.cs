@@ -14,7 +14,7 @@ public static partial class PackageCollector
     /// from an environment variable of the dotnet process, and the folder is deleted afterwards.
     /// </summary>
     public static async Task<IReadOnlyList<PackageResult>> PublishAsync(
-        IEnumerable<string> packageIds, string feedFolder, string owner, string token, bool dryRun = false)
+        IEnumerable<string> packageIds, string feedFolder, string owner, string token, bool dryRun = false, CancellationToken ct = default)
     {
         const string TokenVariable = "REPOSYNC_PUBLISH_TOKEN";
         var feed = Normalize(feedFolder);
@@ -46,11 +46,12 @@ public static partial class PackageCollector
 
             foreach (var p in latest)
             {
+                ct.ThrowIfCancellationRequested();
                 string status;
                 try
                 {
                     var output = await RunDotNetAsync(Path.Combine(work, "x"), environment,
-                        ["nuget", "push", p.Path, "--source", "github", "--skip-duplicate"]);
+                        ["nuget", "push", p.Path, "--source", "github", "--skip-duplicate"], ct);
                     status = output.Contains("Conflict", StringComparison.OrdinalIgnoreCase)
                              || output.Contains("already exists", StringComparison.OrdinalIgnoreCase)
                         ? "Already published" : "Published";

@@ -84,6 +84,12 @@ A `-local` version label (UIKit's default for a local build) is dropped when pac
 such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instead: `2.0.0` is packed as `2.0.0-local`
 (and `-local` packages built into `bin` are collected). It is off by default.
 
+### Log, history and Cancel
+
+Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is
+dropped when it passes 512 KB. The Details pane shows when Publish last added or pushed something for a repo, and what. While a publish, pack or
+rebuild runs, **Cancel** appears next to *Load repos*: it stops the running `dotnet` command (anything already moved into the feed stays there).
+
 ### Merge and tag
 
 Right-click a repo: **Merge a branch into the default branch…** asks which branch, then (after you confirm) merges

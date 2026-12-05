@@ -20,7 +20,7 @@ public partial class MainWindow : Window, IViewServices
     public MainWindow()
     {
         InitializeComponent();
-        _vm = new MainViewModel(this, Ver);
+        _vm = new MainViewModel(this, Ver, log: ActivityLog.Default());
         DataContext = _vm;
 
         // A PasswordBox can't be bound, so the two tokens are copied across.

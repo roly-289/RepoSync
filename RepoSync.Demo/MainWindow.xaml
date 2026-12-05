@@ -66,6 +66,7 @@
     </Grid.RowDefinitions>
     <WrapPanel Margin="0,0,0,8">
       <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load the repos of the profile (set it, the token and the folders in Settings)" Padding="12,2" Command="{Binding LoadCommand}"/>
+      <Button Content="Cancel" ToolTip="Stop the running publish or rebuild" Padding="12,2" Margin="12,0,0,0" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource B2V}}"/>
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Publish only lists what it would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
     </WrapPanel>
     <Grid Grid.Row="2" x:Name="Body">
@@ -300,6 +301,7 @@
       <Button Content="Add folder…" HorizontalAlignment="Left" Padding="10,2" Margin="0,2,0,6" Command="{Binding AddFolderTargetCommand}"/>
 
       <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,12,0,6"/>
+      <Button Content="Open activity log" HorizontalAlignment="Left" Padding="10,2" Margin="0,0,0,8" Command="{Binding OpenLogCommand}" ToolTip="What updates, publishes and rebuilds did, with times (%APPDATA%\RepoSync\log.txt)"/>
       <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="Theme" VerticalAlignment="Center"/>
         <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="120" SelectedItem="{Binding Theme}"/></Grid>
