@@ -87,7 +87,7 @@ such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instea
 ### Log, history and Cancel
 
 Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is
-dropped when it passes 512 KB. The Details pane shows when Publish last added or pushed something for a repo, and what. While a publish, pack or
+dropped when it passes 512 KB. The Details pane shows when Publish last added or pushed something for a repo, and, under each package, which version went to which target and when (remembered between runs). With the feed switched off that history is what stops an unchanged package being rebuilt and sent again. While a publish, pack or
 rebuild runs, **Cancel** appears next to *Load repos*: it stops the running `dotnet` command (anything already moved into the feed stays there).
 
 ### Merge and tag
@@ -131,7 +131,7 @@ Each app (Exe/WinExe project) has three buttons:
 - **Upgrade**: pull, close, rebuild, start (only if it was running). With *Auto-tag* on, the pull also tags a version change.
 
 RepoSync can upgrade itself: it builds to a temporary folder, quits, and a hidden helper copies the build over the old files and starts it again.
-This applies when the running RepoSync is the Release build of the repo you upgrade.
+This applies when the running RepoSync is the Release build of the repo you upgrade. RepoSync asks before it upgrades or restarts itself.
 
 ## Theme
 

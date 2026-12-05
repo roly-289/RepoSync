@@ -281,6 +281,8 @@ public sealed class MainViewModelTests : IDisposable
         Assert.False(File.Exists(Path.Combine(bin, "Lib.1.1.0.nupkg"))); // moved, not copied
         Assert.NotNull(r.LastPublished);
         Assert.Contains("feed: added Lib 1.1.0", r.PublishNote);
+        Assert.Contains(r.History, h => h.Package == "Lib" && h.Target == "feed" && h.Version == "1.1.0");
+        Assert.Contains(r.History, h => h.Package == "Lib" && h.Target == shared && h.Version == "1.1.0");
 
         await vm.PublishRepo(r); // again: every target already has it
         Assert.Contains("already has Lib 1.1.0", r.Status);
@@ -562,6 +564,10 @@ public sealed class FeedOffTests : IDisposable
         Assert.True(File.Exists(Path.Combine(shared, "Lib.1.1.0.nupkg")));
         Assert.Empty(Directory.GetFiles(feed));
         Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "RepoSync-stage-*").Where(d => Directory.GetFiles(d).Length > 0)); // staging cleaned up
+
+        // Nothing is kept in the feed, so the project still looks ahead of it; the history says every target already has it.
+        await vm.PublishRepo(r);
+        Assert.StartsWith("OK — nothing to publish", r.Status);
     }
 }
 

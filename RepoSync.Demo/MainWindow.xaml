@@ -199,6 +199,7 @@
                       <TextBlock Margin="0,0,12,0"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHub, Mode=OneWay}"/></TextBlock>
                     </WrapPanel>
                     <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding History, StringFormat=Published: {0}}" Foreground="Gray" TextWrapping="Wrap" Visibility="{Binding HasHistory, Converter={StaticResource B2V}}"/>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

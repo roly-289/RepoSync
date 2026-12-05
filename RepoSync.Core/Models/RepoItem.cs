@@ -37,6 +37,8 @@ public class RepoItem : INotifyPropertyChanged
     /// <summary>When Publish last added or pushed something for this repo, and what.</summary>
     public DateTime? LastPublished { get; set; }
     public string PublishNote { get; set; } = "";
+    /// <summary>The newest version of each package that Publish sent to each target (one entry per package and target).</summary>
+    public List<PublishRecord> History { get; set; } = [];
 
     [JsonIgnore] public IReadOnlyList<PackCandidate> PackCandidates => _candidates;
     [JsonIgnore] public PackPhase Pack => _pack;

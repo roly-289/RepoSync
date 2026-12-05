@@ -42,6 +42,19 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Where Publish brings packages up to date (the feed folder is always one): GitHub Packages and any number of folders.</summary>
     public ObservableCollection<PublishTarget> Targets { get; } = new();
     bool PublishToGitHub => Targets.Any(t => t.IsGitHub && t.Enabled);
+    static string Norm(string v) => NuGetVersion.TryParse(v, out var x) ? x.ToNormalizedString() : v;
+
+    // Remembers that this version of a package went to a target ("feed", "GitHub" or a folder): the newest per package and target.
+    static void Note(RepoItem r, string id, string version, string target)
+    {
+        r.History.RemoveAll(h => string.Equals(h.Package, id, StringComparison.OrdinalIgnoreCase) && h.Target == target);
+        r.History.Add(new PublishRecord(id, Norm(version), target, DateTime.Now));
+        if (r.History.Count > 300) r.History.RemoveRange(0, r.History.Count - 300);
+    }
+
+    static bool Sent(RepoItem r, string id, string version, string target) =>
+        r.History.Any(h => string.Equals(h.Package, id, StringComparison.OrdinalIgnoreCase) && h.Target == target && h.Version == Norm(version));
+
     IEnumerable<string> ExtraFolderList() =>
         Targets.Where(t => t.IsFolder && t.Enabled && t.Path.Trim() != "").Select(t => t.Path.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);
 
@@ -552,6 +565,8 @@ public sealed class MainViewModel : ObservableObject
                 {
                     Id = p.Id, ProjectVersion = p.Version, PackVersion = NuGetVersion.TryParse(p.PackVersion, out var pv) ? pv : null,
                     Built = built?.ToNormalizedString() ?? "", FeedVersion = inFeed, Project = Path.GetRelativePath(dir, p.Path),
+                    History = string.Join("; ", r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(h => h.When).Select(h => $"{h.Target} {h.Version} ({h.When:ddd HH:mm})")),
                 });
             }
             foreach (var b in analysis.BuiltPackages.GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
@@ -617,16 +632,19 @@ public sealed class MainViewModel : ObservableObject
         var cts = BeginCancellable();
         try
         {
+            row.Result = "Finding the app…";
+            var exe = AppRunner.ExeOf(await Task.Run(() => PackageCollector.TargetPathAsync(row.FullPath)));
+            var self = AppRunner.IsThisProcess(exe);
+            if (self && !_ui.Confirm(pull ? "Upgrade RepoSync itself? It will pull, rebuild, then close and start again."
+                                          : "Restart RepoSync? It will close and start again.", "RepoSync"))
+            { row.Result = "Cancelled"; return; }
+
             if (pull && row.Repo is { } repo)
             {
                 row.Result = "Pulling…";
                 await UpdateRepos([repo]);
                 if (repo.Status.StartsWith("Error")) { row.Result = "Stopped: " + repo.Status; return; }
             }
-
-            row.Result = "Finding the app…";
-            var exe = AppRunner.ExeOf(await Task.Run(() => PackageCollector.TargetPathAsync(row.FullPath)));
-            var self = AppRunner.IsThisProcess(exe);
 
             if (self)
             {
@@ -635,12 +653,6 @@ public sealed class MainViewModel : ObservableObject
                 {
                     row.Result = "Building…";
                     await Task.Run(() => PackageCollector.RebuildAsync(row.FullPath, staging, cts.Token));
-                }
-                if (!_ui.Confirm("RepoSync will close and start again to finish.", "Restart RepoSync"))
-                {
-                    row.Result = staging != null ? "Built, not restarted" : "Not restarted";
-                    if (staging != null) try { Directory.Delete(staging, true); } catch (IOException) { }
-                    return;
                 }
                 Save();
                 AppRunner.RelaunchAfterExit(Environment.ProcessId, exe, staging);
@@ -885,6 +897,11 @@ public sealed class MainViewModel : ObservableObject
             var ids = (await Task.Run(() => PackageCollector.ScanRepoAsync(dir, feedPath, none, includeNewProjects: true, localSuffix: local)))
                 .Candidates.Select(c => c.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (ids.Count == 0) { r.Status = "OK — no library projects to publish"; return; }
+            if (!FeedEnabled) // nothing is kept in the feed, so the history says what has already gone where
+            {
+                var labels = ExtraFolderList().Where(f => !SameFolder(f, feedPath)).Prepend(PublishToGitHub ? "GitHub" : "").Where(l => l != "").ToList();
+                if (labels.Count > 0) ahead = ahead.Where(c => !labels.All(l => Sent(r, c.Id, c.Version, l))).ToList();
+            }
 
             var done = new List<string>();
             var failures = new List<string>();
@@ -907,6 +924,7 @@ public sealed class MainViewModel : ObservableObject
                             foreach (var x in ok) index[x.Id] = NuGetVersion.Parse(x.Version);
                             _feed = index;
                         }
+                        if (FeedEnabled) foreach (var x in ok) Note(r, x.Id, x.Version, "feed");
                         done.Add((FeedEnabled ? "feed: added " : "packed (feed off): ") + string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}")));
                     }
                     if (results.Except(ok).FirstOrDefault() is { } bad)
@@ -922,13 +940,15 @@ public sealed class MainViewModel : ObservableObject
             if (targetIds.Count > 0)
             {
                 foreach (var folder in ExtraFolderList().Where(f => !SameFolder(f, feedPath)))
-                    Record($"copy to {folder}", await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, staging, folder, dry)));
+                    Record($"copy to {folder}", folder, await Task.Run(() => PackageCollector.CopyToFolderAsync(targetIds, staging, folder, dry)));
                 if (PublishToGitHub)
-                    Record("GitHub Packages", await Task.Run(() => PackageCollector.PublishAsync(targetIds, staging, owner, token, dry, ct)));
+                    Record("GitHub Packages", "GitHub", await Task.Run(() => PackageCollector.PublishAsync(targetIds, staging, owner, token, dry, ct)));
             }
 
-            void Record(string target, IReadOnlyList<PackageResult> results)
+            void Record(string target, string label, IReadOnlyList<PackageResult> results)
             {
+                foreach (var p in results.Where(p => p.Status is "Published" or "Copied" or "Already published" or "Already there"))
+                    if (p.Status is "Published" or "Copied" || !Sent(r, p.Id, p.Version, label)) Note(r, p.Id, p.Version, label);
                 static string Names(IEnumerable<PackageResult> x) => string.Join(", ", x.Select(p => $"{p.Id} {p.Version}"));
                 var parts = new List<string>();
                 foreach (var (status, verb) in new[] { ("Published", "published"), ("Copied", "copied"), ("Would publish", "would publish"), ("Would copy", "would copy"),
@@ -943,7 +963,7 @@ public sealed class MainViewModel : ObservableObject
             if (failures.Count == 0 && !dry && done.Count > 0 && done.Any(d => !d.Contains("already has")))
             { r.LastPublished = DateTime.Now; r.PublishNote = string.Join("; ", done); }
             r.Status = failures.Count > 0 ? $"Publish failed: {string.Join("; ", failures)}" + (done.Count > 0 ? $" (done: {summary})" : "")
-                : done.Count == 0 ? "OK — nothing to do: no targets besides the feed folder"
+                : done.Count == 0 ? "OK — nothing to publish: every target already has the newest versions"
                 : (dry ? "OK — dry run, " : "OK — ") + summary;
         }
         catch (OperationCanceledException) { r.Status = "Publish cancelled (anything already moved into the feed stays there)"; }

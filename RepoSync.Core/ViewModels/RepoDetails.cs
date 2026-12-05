@@ -18,6 +18,9 @@ public sealed class PackageRow : ObservableObject
     public string Built { get; init; } = "";
     public NuGetVersion? FeedVersion { get; init; }
     public string Project { get; init; } = "";
+    /// <summary>Where and when Publish last sent this package ("GitHub 1.1.5 (Fri 14:02); feed 1.1.5 (…)").</summary>
+    public string History { get; init; } = "";
+    public bool HasHistory => History != "";
 
     public string PackAs => PackVersion?.ToNormalizedString() ?? "";
     public string Feed => FeedVersion?.ToNormalizedString() ?? "—";
