@@ -295,4 +295,34 @@ public sealed class ReleaseTests : IDisposable
         Assert.Equal("OK — tagged v2.0.0 and pushed", r.Status);
         Assert.Equal("v2.0.0", GitService.Run(Bare, "tag --list").output);
     }
+
+    [Fact]
+    public async Task Branches_lists_what_is_not_merged_and_a_branch_can_be_merged_from_the_row()
+    {
+        var r = Cloned();
+        var dir = Path.Combine(_root, r.Name);
+        var list = GitRelease.Branches(dir);
+        var feature = Assert.Single(list);
+        Assert.Equal(("feature", "master", 1, 0), (feature.Name, feature.Target, feature.Ahead, feature.Behind));
+        var row = new BranchRow(feature);
+        Assert.True(row.CanMerge);
+        Assert.StartsWith("1 commit not in master", row.Text);
+        Assert.Contains("feature-work", row.Text);
+
+        var vm = new MainViewModel(_ui, "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        vm.Repos.Add(r);
+        await vm.MergeRepo(r, "feature");   // no prompt: the branch comes from the row
+
+        Assert.DoesNotContain(_ui.Asked, q => q.StartsWith("Merge which branch"));
+        Assert.StartsWith("OK — merged feature into master", r.Status);
+        Assert.False(new BranchRow(Assert.Single(GitRelease.Branches(dir))).CanMerge);
+        Assert.StartsWith("merged into master", new BranchRow(GitRelease.Branches(dir)[0]).Text);
+    }
+
+    [Theory]
+    [InlineData("HEAD -> master, origin/master, origin/HEAD", "Fix", "[● master, origin/master]  Fix")]
+    [InlineData("tag: v1.2.0, feature", "Add", "[tag v1.2.0, feature]  Add")]
+    [InlineData("", "Plain", "Plain")]
+    public void Graph_labels_put_branch_and_tag_names_first(string refs, string subject, string expected) =>
+        Assert.Equal(expected, CommitGraph.Label(refs, subject));
 }

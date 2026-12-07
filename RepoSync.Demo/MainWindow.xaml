@@ -183,6 +183,22 @@
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
 
+            <TextBlock Text="Branches on GitHub" FontWeight="SemiBold" Margin="0,4,0,4"/>
+            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="Compared with the default branch as last fetched (Check or Update fetches). Merge makes a merge commit on the default branch and pushes it."/>
+            <ItemsControl ItemsSource="{Binding Branches}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Text}" Foreground="Gray" TextWrapping="Wrap"/>
+                    <Button Content="{Binding MergeText}" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,4,0,0" HorizontalAlignment="Left"
+                            Visibility="{Binding CanMerge, Converter={StaticResource B2V}}"
+                            Command="{Binding DataContext.MergeBranchCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <TextBlock Text="Packages" FontWeight="SemiBold" Margin="0,4,0,4"/>
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Versions of each library package: in the project, as Publish would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>

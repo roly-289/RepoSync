@@ -46,6 +46,42 @@ public static partial class GitRelease
     /// Merges <c>origin/branch</c> into the default branch with a merge commit and pushes it. A conflict aborts the merge and
     /// leaves the repo as it was; nothing is ever resolved automatically.
     /// </summary>
+    /// <summary>A branch on GitHub other than the default one, and how far it is from it.</summary>
+    /// <param name="Ahead">Commits on the branch that the default branch lacks (0 = already merged).</param>
+    /// <param name="Behind">Commits on the default branch that the branch lacks.</param>
+    public sealed record BranchInfo(string Name, string Target, int Ahead, int Behind, DateTime When, string Subject);
+
+    /// <summary>
+    /// The remote branches (origin/*) except the default one, newest first (at most <paramref name="max"/>), compared with
+    /// origin/&lt;default&gt;. Uses what was last fetched; it does not touch the network.
+    /// </summary>
+    public static List<BranchInfo> Branches(string dir, int max = 40)
+    {
+        var target = DefaultBranch(dir);
+        var (code, list) = GitService.Run(dir, "for-each-ref --sort=-committerdate --format=%(refname:short)%x1f%(committerdate:unix)%x1f%(subject) refs/remotes/origin");
+        var result = new List<BranchInfo>();
+        if (code != 0) return result;
+        var hasTarget = GitService.Run(dir, $"rev-parse -q --verify refs/remotes/origin/{target}").code == 0;
+        foreach (var line in list.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var f = line.TrimEnd('\r').Split('\x1f');
+            if (f.Length < 3 || !f[0].StartsWith("origin/")) continue;
+            var name = f[0]["origin/".Length..];
+            if (name == "HEAD" || name == target || !IsSafeName(name)) continue;
+            int ahead = 0, behind = 0;
+            if (hasTarget)
+            {
+                var (c, counts) = GitService.Run(dir, $"rev-list --left-right --count \"origin/{target}...origin/{name}\"");
+                var parts = counts.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+                if (c == 0 && parts.Length == 2) { int.TryParse(parts[0], out behind); int.TryParse(parts[1], out ahead); }
+            }
+            var when = long.TryParse(f[1], out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime : default;
+            result.Add(new BranchInfo(name, target, ahead, behind, when, f[2]));
+            if (result.Count >= max) break;
+        }
+        return result;
+    }
+
     public static string Merge(string root, RepoItem r, string branch)
     {
         var dir = Path.Combine(root, r.Name);

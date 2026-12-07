@@ -84,6 +84,12 @@ A `-local` version label (UIKit's default for a local build) is dropped when pac
 such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instead: `2.0.0` is packed as `2.0.0-local`
 (and `-local` packages built into `bin` are collected). It is off by default.
 
+The **Details** pane lists the branches on GitHub (as last fetched) compared with the default branch: how many commits each has that the default
+lacks, how far behind it is, and its last commit. A branch that is not merged has a **Merge into master** button, which merges it with a merge
+commit and pushes (asking first; *Dry run* only says what it would do). The **Merge…** button still lets you type a branch name. In the commit
+graph the branch and tag names come first on each row (`[● master, origin/master]  message`, `●` marks the checked-out branch), so each name sits
+beside the commit its branch points to.
+
 ### Log, history and Cancel
 
 Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is

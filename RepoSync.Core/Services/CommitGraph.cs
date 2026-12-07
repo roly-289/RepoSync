@@ -5,6 +5,15 @@ namespace RepoSync;
 /// <summary>Builds the BranchKit commit tree shown beside the repo list.</summary>
 public static class CommitGraph
 {
+    // "[master, origin/master]  subject": the branch and tag names come first, so they sit right beside the branch's tip.
+    public static string Label(string refs, string subject)
+    {
+        var names = refs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.StartsWith("HEAD -> ") ? "● " + x["HEAD -> ".Length..] : x.StartsWith("tag: ") ? "tag " + x["tag: ".Length..] : x)
+            .Where(x => x != "HEAD" && x != "origin/HEAD" && !x.EndsWith("/HEAD")).ToList();
+        return names.Count == 0 ? subject : $"[{string.Join(", ", names)}]  {subject}";
+    }
+
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
     public static (BranchTree? tree, string info) Build(string dir)
     {
@@ -20,7 +29,7 @@ public static class CommitGraph
         {
             var f = line.TrimEnd('\r').Split('\x1f');
             if (f.Length < 5) continue;
-            var label = f[3] == "" ? f[4] : $"{f[4]}  [{f[3]}]";
+            var label = Label(f[3], f[4]);
             var time = DateTimeOffset.FromUnixTimeSeconds(long.Parse(f[2])).LocalDateTime;
             var node = new BranchNode<string>(f[0], label, time);
             var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);

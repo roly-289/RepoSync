@@ -174,6 +174,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand TagSelectedCommand { get; }
     public ICommand AutoTagSelectedCommand { get; }
     public ICommand RefreshDetailsCommand { get; }
+    public ICommand MergeBranchCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand OpenLogCommand { get; }
     public ICommand AddFolderTargetCommand { get; }
@@ -263,6 +264,7 @@ public sealed class MainViewModel : ObservableObject
         RescanSelectedCommand = Sync(_ => { foreach (var r in SelectedRows) _ = ScanRepo(r); });
         MergeSelectedCommand = Async(_ => SelectedRows.Count == 1 ? MergeRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
         TagSelectedCommand = Async(_ => SelectedRows.Count == 1 ? TagRepo(SelectedRows[0]) : Task.CompletedTask, _ => !Busy);
+        MergeBranchCommand = Async(p => p is BranchRow b && SelectedRepo is { } repo ? MergeRepo(repo, b.Name) : Task.CompletedTask, _ => !Busy);
         CancelCommand = Sync(_ => { foreach (var c in _cancellable.ToList()) c.Cancel(); }, _ => CanCancel);
         OpenLogCommand = Sync(_ => { if (_log != null && File.Exists(_log.Path)) _ui.OpenPath(_log.Path); else _ui.ShowMessage("Nothing has been logged yet."); });
         AddFolderTargetCommand = Sync(_ => { if (_ui.PickFolder(null) is { } d) Targets.Add(new PublishTarget { Kind = PublishTarget.Folder, Path = d }); });
@@ -542,6 +544,13 @@ public sealed class MainViewModel : ObservableObject
             $"{(r.Private ? "Private" : "Public")} repo    Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
         });
         if (!Directory.Exists(Path.Combine(dir, ".git"))) { d.Notes.Add("Not cloned yet: Update clones it."); return; }
+        try
+        {
+            var branches = await Task.Run(() => GitRelease.Branches(dir));
+            if (seq != _detailsSeq) return;
+            foreach (var b in branches) d.Branches.Add(new BranchRow(b));
+        }
+        catch (Exception ex) { d.Notes.Add("Could not read the branches: " + ex.Message); }
         if (_feed == null || _feedPath == "") { d.Notes.Add("Set the NuGet feed folder to see the packages."); return; }
 
         d.Busy = true;
@@ -712,7 +721,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Merge and tag: release a repo from the app ---------------------------------------------------------------
 
     /// <summary>Merges a branch (asked for) into the default branch with a merge commit and pushes it.</summary>
-    public async Task MergeRepo(RepoItem r)
+    public async Task MergeRepo(RepoItem r, string? chosenBranch = null)
     {
         var root = Folder.Trim();
         var dir = RepoFolder(r);
@@ -721,7 +730,7 @@ public sealed class MainViewModel : ObservableObject
         GitService.User = ProfileName();
 
         var target = await Task.Run(() => GitRelease.DefaultBranch(dir));
-        var branch = _ui.Prompt($"Merge which branch into {target}? It is merged from GitHub (origin/<branch>) and {target} is then pushed.",
+        var branch = chosenBranch ?? _ui.Prompt($"Merge which branch into {target}? It is merged from GitHub (origin/<branch>) and {target} is then pushed.",
             r.Branch == target ? "" : r.Branch)?.Trim();
         if (string.IsNullOrEmpty(branch)) return;
         if (DryRun) { r.Status = $"OK — dry run, would merge origin/{branch} into {target} and push {target}"; return; }
