@@ -580,7 +580,7 @@ public sealed class MainViewModel : ObservableObject
                     Id = p.Id, ProjectVersion = p.Version, PackVersion = NuGetVersion.TryParse(p.PackVersion, out var pv) ? pv : null,
                     Built = built?.ToNormalizedString() ?? "", FeedVersion = inFeed, Project = Path.GetRelativePath(dir, p.Path),
                     Source = await Task.Run(() => GitRelease.CodeVsVersion(dir, p.Path, p.Version,
-                        r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase) && h.Version == Norm(p.Version) && h.Commit != "").Select(h => h.Commit).FirstOrDefault() ?? "")),
+                        r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase) && h.Version == Norm(p.Version) && h.Commit != "").Select(h => h.Commit).FirstOrDefault() ?? "", p.Id)),
                     History = string.Join("; ", r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase))
                         .OrderByDescending(h => h.When).Select(h => $"{h.Target} {h.Version} ({h.When:ddd HH:mm})")),
                 });

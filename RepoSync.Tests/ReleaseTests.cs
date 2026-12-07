@@ -355,9 +355,16 @@ public sealed class ReleaseTests : IDisposable
 
         Git(dir, "tag v1.0.0");   // a tag on HEAD wins over the version-change commit
         Assert.StartsWith("Matches the code: 1.0.0 (tagged v1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+        var first = GitService.Run(dir, "rev-list --max-parents=0 HEAD").output.Trim();
+        Assert.Contains("tagged v1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));   // …and over a publish record
 
-        var first = GitService.Run(dir, "rev-list --max-parents=0 HEAD").output.Trim();   // a publish record's commit wins over both
-        Assert.Contains("published from", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));
+        Git(dir, "tag -d v1.0.0");
+        Git(dir, "tag Lib-1.0.0 " + first);   // a tag naming the package, on the first commit
+        Assert.Contains("tagged Lib-1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0", package: "Lib"));
+        Git(dir, "tag -d Lib-1.0.0");
+        Git(dir, "tag v11.0.0");   // 1.0.0 must not match 11.0.0
+        Assert.DoesNotContain("tagged", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+        Assert.Contains("published from", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));   // no tag: the publish record is used
         Assert.StartsWith("Can't tell which commit 9.9.9", GitRelease.CodeVsVersion(dir, proj, "9.9.9"));
     }
 }

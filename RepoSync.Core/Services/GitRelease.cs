@@ -51,19 +51,15 @@ public static partial class GitRelease
     /// version belongs to (<paramref name="knownCommit"/> from the publish history, else the tag <c>v&lt;version&gt;</c>, else the commit that
     /// put the version in the project file) and counts the commits since that touched the project's folder.
     /// </summary>
-    public static string CodeVsVersion(string dir, string projectPath, string version, string knownCommit = "")
+    public static string CodeVsVersion(string dir, string projectPath, string version, string knownCommit = "", string package = "")
     {
         var relDir = Path.GetRelativePath(dir, Path.GetDirectoryName(projectPath)!).Replace('\\', '/');
         var project = relDir == "." ? "the repo" : relDir + "/";
         var spec = relDir == "." ? "." : relDir;
 
         var (source, commit) = ("", "");
-        if (knownCommit != "" && GitService.Run(dir, $"rev-parse -q --verify {knownCommit}^{{commit}}").code == 0) (source, commit) = ("published from", knownCommit);
-        if (commit == "" && IsSafeName("v" + version))
-        {
-            var tag = GitService.Run(dir, $"rev-parse -q --verify \"refs/tags/v{version}^{{commit}}\"");
-            if (tag.code == 0 && tag.output.Trim() != "") (source, commit) = ($"tagged v{version}", tag.output.Trim());
-        }
+        if (FindVersionTag(dir, version, package) is { } found) (source, commit) = ($"tagged {found.Tag}", found.Commit);
+        if (commit == "" && knownCommit != "" && GitService.Run(dir, $"rev-parse -q --verify {knownCommit}^{{commit}}").code == 0) (source, commit) = ("published from", knownCommit);
         if (commit == "")
         {
             var rel = Path.GetRelativePath(dir, projectPath).Replace('\\', '/');
@@ -74,7 +70,7 @@ public static partial class GitRelease
                 if (log.code == 0 && last != null) { (source, commit) = ("set in the project", last); break; }
             }
         }
-        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag v{version}, and no commit that set it in the project file.";
+        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag for it, and no commit that set it in the project file.";
 
         var shortSha = commit.Length > 7 ? commit[..7] : commit;
         var count = GitService.Run(dir, $"rev-list --count {commit}..HEAD -- \"{spec}\"");
@@ -85,6 +81,27 @@ public static partial class GitRelease
         var latest = GitService.Run(dir, $"log -1 --format=%h%x1f%s%x1f%cs -- \"{spec}\"").output.Split('\x1f');
         var tail = latest.Length >= 3 ? $"; latest {latest[0]} \"{latest[1]}\" ({latest[2].Trim()})" : "";
         return $"Code has changed: {since} commit{(since == 1 ? "" : "s")} to {project} since {version} ({source} {shortSha}){tail}. Bump the version, then Publish.";
+    }
+
+    /// <summary>
+    /// The tag that marks a version: <c>v1.2.0</c>, <c>1.2.0</c>, or one that names the package (<c>Lib-v1.2.0</c>, <c>Lib/1.2.0</c>…), in that order.
+    /// A tag only counts if it ends with the whole version (1.2.0 is not 11.2.0). Returns the tag and the commit it points to.
+    /// </summary>
+    public static (string Tag, string Commit)? FindVersionTag(string dir, string version, string package = "")
+    {
+        if (version == "" || version.Contains('*') || version.Contains('?') || version.Contains('[')) return null;
+        var (code, list) = GitService.Run(dir, $"tag --list \"*{version}\"");
+        if (code != 0) return null;
+        bool Whole(string t) => t.Length == version.Length || !(char.IsDigit(t[t.Length - version.Length - 1]) || t[t.Length - version.Length - 1] == '.');
+        int Rank(string t) => t == "v" + version ? 0 : t == version ? 1
+            : package != "" && t.StartsWith(package, StringComparison.OrdinalIgnoreCase) ? 2 : 3;
+        foreach (var tag in list.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                     .Where(t => IsSafeName(t) && Whole(t)).OrderBy(Rank).ThenBy(t => t, StringComparer.Ordinal))
+        {
+            var sha = GitService.Run(dir, $"rev-parse -q --verify \"refs/tags/{tag}^{{commit}}\"");
+            if (sha.code == 0 && sha.output.Trim() != "") return (tag, sha.output.Trim());
+        }
+        return null;
     }
 
     /// <summary>A branch on GitHub other than the default one, and how far it is from it.</summary>

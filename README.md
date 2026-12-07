@@ -92,9 +92,9 @@ beside the commit its branch points to.
 
 ### Does a package match the code?
 
-Commits have no versions, so for each library the Details pane finds the commit its version belongs to, in this order: the commit it was
-packed from (Publish records it when it packs a clean working tree), the tag `v<version>` (Auto-tag creates these when the version changes), or the
-commit that put the version in the project file. It then counts the commits since that touched the project's folder and says either
+Commits have no versions, so for each library the Details pane finds the commit its version belongs to, in this order: a tag for the version (`v1.2.0`,
+`1.2.0`, or one naming the package such as `Lib-v1.2.0` or `Lib/1.2.0`; Auto-tag creates `v<version>` when a version changes), the commit it was packed from
+(Publish records it when it packs a clean working tree), or the commit that put the version in the project file. It then counts the commits since that touched the project's folder and says either
 *Matches the code* or *Code has changed: N commits to Lib/ since 1.2.0 …, bump the version, then Publish*. Commits elsewhere in the repo are
 ignored (changes to other projects it depends on are not detected). In the commit graph, a commit a package was packed from is marked
 `⇪ Lib 1.2.0 → GitHub, feed`.
