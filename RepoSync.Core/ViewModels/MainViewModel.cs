@@ -779,6 +779,7 @@ public sealed class MainViewModel : ObservableObject
         GitService.User = ProfileName();
         try { foreach (var r in rows) { r.Status = "Working…"; r.Status = "OK"; await AutoTagOne(r, root, DryRun, report: true); } }
         finally { Busy = false; Save(); }
+        foreach (var r in rows) RefreshAfterTagging(r);
     }
 
     /// <summary>Creates a tag (asked for, with a suggestion) on the checked-out commit and pushes it.</summary>
@@ -807,6 +808,13 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception ex) { r.Status = "Tag failed: " + ex.Message; }
         finally { Busy = false; Save(); }
+        RefreshAfterTagging(r); // the new tag shows in the graph and Details
+    }
+
+    void RefreshAfterTagging(RepoItem r)
+    {
+        if (ReferenceEquals(r, SelectedRepo)) _ = ShowGraphAsync(r);
+        RefreshDetailsIfShown(r);
     }
 
     // ---- Pack: packages built in bin folders, and library projects, that are ahead of the NuGet feed -------

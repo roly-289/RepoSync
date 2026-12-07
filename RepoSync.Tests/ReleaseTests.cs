@@ -368,3 +368,39 @@ public sealed class ReleaseTests : IDisposable
         Assert.StartsWith("Can't tell which commit 9.9.9", GitRelease.CodeVsVersion(dir, proj, "9.9.9"));
     }
 }
+
+public sealed class TagGraphTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncTagGraph-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task Tagging_refreshes_the_graph_so_the_tag_shows_on_its_commit()
+    {
+        foreach (var (k, v) in new[] { ("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t") })
+            Environment.SetEnvironmentVariable(k, v);
+        var bare = Path.Combine(_root, "github.git");
+        var work = Path.Combine(_root, "work");
+        Directory.CreateDirectory(bare);
+        Directory.CreateDirectory(work);
+        Assert.Equal(0, GitService.Run(bare, "init --bare -b master").code);
+        Assert.Equal(0, GitService.Run(work, "init -b master").code);
+        Assert.Equal(0, GitService.Run(work, "commit --allow-empty -m first").code);
+        Assert.Equal(0, GitService.Run(work, $"remote add origin \"{bare}\"").code);
+        Assert.Equal(0, GitService.Run(work, "push origin master").code);
+
+        var ui = new FakeServices();
+        ui.Answers.Enqueue("v1.0.0");
+        var vm = new MainViewModel(ui, "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        var r = new RepoItem { Name = "work", Branch = "master" };
+        vm.Repos.Add(r);
+        vm.SelectedRepo = r;
+        await Task.Delay(1500); // the graph for the selected repo loads in the background
+
+        await vm.TagRepo(r);
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !(vm.GraphTree?.Nodes.Any(n => n.Label.Contains("tag v1.0.0")) ?? false)) await Task.Delay(100);
+        Assert.Contains(vm.GraphTree!.Nodes, n => n.Label.Contains("tag v1.0.0"));
+    }
+}
