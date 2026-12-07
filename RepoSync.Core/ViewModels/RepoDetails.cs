@@ -21,6 +21,9 @@ public sealed class PackageRow : ObservableObject
     /// <summary>Where and when Publish last sent this package ("GitHub 1.1.5 (Fri 14:02); feed 1.1.5 (…)").</summary>
     public string History { get; init; } = "";
     public bool HasHistory => History != "";
+    /// <summary>Whether the version still matches the code in git (see <see cref="GitRelease.CodeVsVersion"/>).</summary>
+    public string Source { get; init; } = "";
+    public bool HasSource => Source != "";
 
     public string PackAs => PackVersion?.ToNormalizedString() ?? "";
     public string Feed => FeedVersion?.ToNormalizedString() ?? "—";

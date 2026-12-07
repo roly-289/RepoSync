@@ -15,7 +15,7 @@ public static class CommitGraph
     }
 
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
-    public static (BranchTree? tree, string info) Build(string dir)
+    public static (BranchTree? tree, string info) Build(string dir, IReadOnlyList<(string Commit, string Text)>? markers = null)
     {
         const int Max = 300;
         var (code, log) = GitService.Run(dir, $"log --all --topo-order --reverse -n {Max} --format=%H%x1f%P%x1f%ct%x1f%D%x1f%s");
@@ -30,6 +30,8 @@ public static class CommitGraph
             var f = line.TrimEnd('\r').Split('\x1f');
             if (f.Length < 5) continue;
             var label = Label(f[3], f[4]);
+            if (markers != null && markers.Where(m => m.Commit != "" && f[0].StartsWith(m.Commit, StringComparison.OrdinalIgnoreCase)).Select(m => m.Text).Distinct().ToList() is { Count: > 0 } here)
+                label += "  ⇪ " + string.Join(", ", here);
             var time = DateTimeOffset.FromUnixTimeSeconds(long.Parse(f[2])).LocalDateTime;
             var node = new BranchNode<string>(f[0], label, time);
             var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);

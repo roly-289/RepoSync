@@ -90,6 +90,15 @@ commit and pushes (asking first; *Dry run* only says what it would do). The **Me
 graph the branch and tag names come first on each row (`[● master, origin/master]  message`, `●` marks the checked-out branch), so each name sits
 beside the commit its branch points to.
 
+### Does a package match the code?
+
+Commits have no versions, so for each library the Details pane finds the commit its version belongs to, in this order: the commit it was
+packed from (Publish records it when it packs a clean working tree), the tag `v<version>` (Auto-tag creates these when the version changes), or the
+commit that put the version in the project file. It then counts the commits since that touched the project's folder and says either
+*Matches the code* or *Code has changed: N commits to Lib/ since 1.2.0 …, bump the version, then Publish*. Commits elsewhere in the repo are
+ignored (changes to other projects it depends on are not detected). In the commit graph, a commit a package was packed from is marked
+`⇪ Lib 1.2.0 → GitHub, feed`.
+
 ### Log, history and Cancel
 
 Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is

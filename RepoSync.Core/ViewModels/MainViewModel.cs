@@ -45,10 +45,13 @@ public sealed class MainViewModel : ObservableObject
     static string Norm(string v) => NuGetVersion.TryParse(v, out var x) ? x.ToNormalizedString() : v;
 
     // Remembers that this version of a package went to a target ("feed", "GitHub" or a folder): the newest per package and target.
-    static void Note(RepoItem r, string id, string version, string target)
+    // (commit: the commit it was packed from, if known; otherwise one remembered for the same version.)
+    static void Note(RepoItem r, string id, string version, string target, string commit = "")
     {
+        var v = Norm(version);
+        if (commit == "") commit = r.History.FirstOrDefault(h => string.Equals(h.Package, id, StringComparison.OrdinalIgnoreCase) && h.Version == v && h.Commit != "")?.Commit ?? "";
         r.History.RemoveAll(h => string.Equals(h.Package, id, StringComparison.OrdinalIgnoreCase) && h.Target == target);
-        r.History.Add(new PublishRecord(id, Norm(version), target, DateTime.Now));
+        r.History.Add(new PublishRecord(id, v, target, DateTime.Now, commit));
         if (r.History.Count > 300) r.History.RemoveRange(0, r.History.Count - 300);
     }
 
@@ -483,7 +486,9 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
         GraphInfo = $"{r.Name}: loading…";
-        var (tree, info) = await Task.Run(() => CommitGraph.Build(dir));
+        var markers = r.History.Where(h => h.Commit != "").GroupBy(h => (h.Commit, h.Package, h.Version))
+            .Select(g => (g.Key.Commit, $"{g.Key.Package} {g.Key.Version} → {string.Join(", ", g.Select(h => h.Target))}")).ToList();
+        var (tree, info) = await Task.Run(() => CommitGraph.Build(dir, markers));
         if (seq != _graphSeq) return; // selection changed meanwhile
         GraphTree = tree;
         GraphInfo = $"{r.Name}: {info}";
@@ -574,6 +579,8 @@ public sealed class MainViewModel : ObservableObject
                 {
                     Id = p.Id, ProjectVersion = p.Version, PackVersion = NuGetVersion.TryParse(p.PackVersion, out var pv) ? pv : null,
                     Built = built?.ToNormalizedString() ?? "", FeedVersion = inFeed, Project = Path.GetRelativePath(dir, p.Path),
+                    Source = await Task.Run(() => GitRelease.CodeVsVersion(dir, p.Path, p.Version,
+                        r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase) && h.Version == Norm(p.Version) && h.Commit != "").Select(h => h.Commit).FirstOrDefault() ?? "")),
                     History = string.Join("; ", r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase))
                         .OrderByDescending(h => h.When).Select(h => $"{h.Target} {h.Version} ({h.When:ddd HH:mm})")),
                 });
@@ -914,6 +921,9 @@ public sealed class MainViewModel : ObservableObject
 
             var done = new List<string>();
             var failures = new List<string>();
+            // The commit packages packed in this run come from (only known if there are no uncommitted changes).
+            var head = await Task.Run(() => GitRelease.IsClean(dir) ? GitRelease.ShortCommit(dir) : "");
+            var packedAt = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             // 1. The feed folder: built packages are moved in from bin, the rest are packed.
             if (ahead.Count > 0)
@@ -933,7 +943,8 @@ public sealed class MainViewModel : ObservableObject
                             foreach (var x in ok) index[x.Id] = NuGetVersion.Parse(x.Version);
                             _feed = index;
                         }
-                        if (FeedEnabled) foreach (var x in ok) Note(r, x.Id, x.Version, "feed");
+                        foreach (var x in ok.Where(x => x.Status.StartsWith("Packed"))) packedAt[x.Id] = head;
+                        if (FeedEnabled) foreach (var x in ok) Note(r, x.Id, x.Version, "feed", packedAt.GetValueOrDefault(x.Id, ""));
                         done.Add((FeedEnabled ? "feed: added " : "packed (feed off): ") + string.Join(", ", ok.Select(x => $"{x.Id} {x.Version}")));
                     }
                     if (results.Except(ok).FirstOrDefault() is { } bad)
@@ -957,7 +968,7 @@ public sealed class MainViewModel : ObservableObject
             void Record(string target, string label, IReadOnlyList<PackageResult> results)
             {
                 foreach (var p in results.Where(p => p.Status is "Published" or "Copied" or "Already published" or "Already there"))
-                    if (p.Status is "Published" or "Copied" || !Sent(r, p.Id, p.Version, label)) Note(r, p.Id, p.Version, label);
+                    if (p.Status is "Published" or "Copied" || !Sent(r, p.Id, p.Version, label)) Note(r, p.Id, p.Version, label, packedAt.GetValueOrDefault(p.Id, ""));
                 static string Names(IEnumerable<PackageResult> x) => string.Join(", ", x.Select(p => $"{p.Id} {p.Version}"));
                 var parts = new List<string>();
                 foreach (var (status, verb) in new[] { ("Published", "published"), ("Copied", "copied"), ("Would publish", "would publish"), ("Would copy", "would copy"),

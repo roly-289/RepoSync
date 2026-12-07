@@ -325,4 +325,39 @@ public sealed class ReleaseTests : IDisposable
     [InlineData("", "Plain", "Plain")]
     public void Graph_labels_put_branch_and_tag_names_first(string refs, string subject, string expected) =>
         Assert.Equal(expected, CommitGraph.Label(refs, subject));
+
+    [Fact]
+    public void Code_vs_version_counts_commits_to_the_project_since_the_version_was_set()
+    {
+        var dir = Path.Combine(_root, "solo");
+        Directory.CreateDirectory(Path.Combine(dir, "Lib"));
+        Directory.CreateDirectory(Path.Combine(dir, "Other"));
+        Git(dir, "init -b master");
+        var proj = Path.Combine(dir, "Lib", "Lib.csproj");
+        File.WriteAllText(proj, "<Project><PropertyGroup><Version>1.0.0</Version></PropertyGroup></Project>");
+        Git(dir, "add -A");
+        Git(dir, "commit -m set-version");
+
+        // No tag and no publish record: found from the commit that put the version in the project file.
+        Assert.StartsWith("Matches the code: 1.0.0 (set in the project", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+
+        File.WriteAllText(Path.Combine(dir, "Other", "x.txt"), "x");   // elsewhere in the repo: the package is unaffected
+        Git(dir, "add -A");
+        Git(dir, "commit -m elsewhere");
+        Assert.StartsWith("Matches the code", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+
+        File.WriteAllText(Path.Combine(dir, "Lib", "A.cs"), "class A { }");
+        Git(dir, "add -A");
+        Git(dir, "commit -m change-lib");
+        var changed = GitRelease.CodeVsVersion(dir, proj, "1.0.0");
+        Assert.StartsWith("Code has changed: 1 commit to Lib/ since 1.0.0", changed);
+        Assert.Contains("change-lib", changed);
+
+        Git(dir, "tag v1.0.0");   // a tag on HEAD wins over the version-change commit
+        Assert.StartsWith("Matches the code: 1.0.0 (tagged v1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+
+        var first = GitService.Run(dir, "rev-list --max-parents=0 HEAD").output.Trim();   // a publish record's commit wins over both
+        Assert.Contains("published from", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));
+        Assert.StartsWith("Can't tell which commit 9.9.9", GitRelease.CodeVsVersion(dir, proj, "9.9.9"));
+    }
 }

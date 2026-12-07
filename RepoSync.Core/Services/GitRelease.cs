@@ -46,6 +46,47 @@ public static partial class GitRelease
     /// Merges <c>origin/branch</c> into the default branch with a merge commit and pushes it. A conflict aborts the merge and
     /// leaves the repo as it was; nothing is ever resolved automatically.
     /// </summary>
+    /// <summary>
+    /// Says whether <paramref name="version"/> of the project still matches its code. Commits have no versions, so it finds the commit the
+    /// version belongs to (<paramref name="knownCommit"/> from the publish history, else the tag <c>v&lt;version&gt;</c>, else the commit that
+    /// put the version in the project file) and counts the commits since that touched the project's folder.
+    /// </summary>
+    public static string CodeVsVersion(string dir, string projectPath, string version, string knownCommit = "")
+    {
+        var relDir = Path.GetRelativePath(dir, Path.GetDirectoryName(projectPath)!).Replace('\\', '/');
+        var project = relDir == "." ? "the repo" : relDir + "/";
+        var spec = relDir == "." ? "." : relDir;
+
+        var (source, commit) = ("", "");
+        if (knownCommit != "" && GitService.Run(dir, $"rev-parse -q --verify {knownCommit}^{{commit}}").code == 0) (source, commit) = ("published from", knownCommit);
+        if (commit == "" && IsSafeName("v" + version))
+        {
+            var tag = GitService.Run(dir, $"rev-parse -q --verify \"refs/tags/v{version}^{{commit}}\"");
+            if (tag.code == 0 && tag.output.Trim() != "") (source, commit) = ($"tagged v{version}", tag.output.Trim());
+        }
+        if (commit == "")
+        {
+            var rel = Path.GetRelativePath(dir, projectPath).Replace('\\', '/');
+            foreach (var needle in new[] { $"<Version>{version}</Version>", version })
+            {
+                var log = GitService.Run(dir, $"log -S\"{needle}\" --format=%H -- \"{rel}\"");
+                var last = log.output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+                if (log.code == 0 && last != null) { (source, commit) = ("set in the project", last); break; }
+            }
+        }
+        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag v{version}, and no commit that set it in the project file.";
+
+        var shortSha = commit.Length > 7 ? commit[..7] : commit;
+        var count = GitService.Run(dir, $"rev-list --count {commit}..HEAD -- \"{spec}\"");
+        _ = int.TryParse(count.output.Trim(), out var since);
+        if (count.code != 0) return $"{version} ({source} {shortSha}): could not compare with HEAD.";
+        if (since == 0) return $"Matches the code: {version} ({source} {shortSha}) and nothing in {project} has changed since.";
+
+        var latest = GitService.Run(dir, $"log -1 --format=%h%x1f%s%x1f%cs -- \"{spec}\"").output.Split('\x1f');
+        var tail = latest.Length >= 3 ? $"; latest {latest[0]} \"{latest[1]}\" ({latest[2].Trim()})" : "";
+        return $"Code has changed: {since} commit{(since == 1 ? "" : "s")} to {project} since {version} ({source} {shortSha}){tail}. Bump the version, then Publish.";
+    }
+
     /// <summary>A branch on GitHub other than the default one, and how far it is from it.</summary>
     /// <param name="Ahead">Commits on the branch that the default branch lacks (0 = already merged).</param>
     /// <param name="Behind">Commits on the default branch that the branch lacks.</param>
