@@ -279,6 +279,10 @@ public sealed class MainViewModelTests : IDisposable
         Assert.True(File.Exists(Path.Combine(feed, "Lib.1.1.0.nupkg")));
         Assert.True(File.Exists(Path.Combine(shared, "Lib.1.1.0.nupkg")));
         Assert.False(File.Exists(Path.Combine(bin, "Lib.1.1.0.nupkg"))); // moved, not copied
+        Assert.NotNull(r.LastPublished);
+        Assert.Contains("feed: added Lib 1.1.0", r.PublishNote);
+        Assert.Contains(r.History, h => h.Package == "Lib" && h.Target == "feed" && h.Version == "1.1.0");
+        Assert.Contains(r.History, h => h.Package == "Lib" && h.Target == shared && h.Version == "1.1.0");
 
         await vm.PublishRepo(r); // again: every target already has it
         Assert.Contains("already has Lib 1.1.0", r.Status);
@@ -523,5 +527,83 @@ public class TargetTests
         var s = new Settings { Targets = [new() { Kind = PublishTarget.GitHub, Enabled = false }, new() { Path = "D:\\x" }] };
         var back = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(s))!;
         Assert.Equal([("GitHub", false, ""), ("Folder", true, "D:\\x")], back.Targets.Select(t => (t.Kind, t.Enabled, t.Path)));
+    }
+}
+
+public sealed class FeedOffTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncFeedOff-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task With_the_feed_off_new_packages_go_to_the_other_targets_but_not_into_the_feed_folder()
+    {
+        var feed = Path.Combine(_root, "feed");
+        var shared = Path.Combine(_root, "shared");
+        Directory.CreateDirectory(feed);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        var proj = Path.Combine(_root, "R", "Lib");
+        Directory.CreateDirectory(proj);
+        File.WriteAllText(Path.Combine(proj, "Lib.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>1.1.0</Version></PropertyGroup></Project>");
+        var bin = Path.Combine(proj, "bin", "Release");
+        Directory.CreateDirectory(bin);
+        using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(bin, "Lib.1.1.0.nupkg"), System.IO.Compression.ZipArchiveMode.Create))
+        using (var w = new StreamWriter(zip.CreateEntry("Lib.nuspec").Open()))
+            w.Write("<package xmlns=\"http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd\"><metadata><id>Lib</id><version>1.1.0</version></metadata></package>");
+        var vm = new MainViewModel(new FakeServices(), "9.9.9",
+            new Settings { LocalFolder = _root, NuGetFeed = feed, FeedEnabled = false, ExtraFolders = shared, PublishToGitHub = false }, _ => { });
+        var r = new RepoItem { Name = "R" };
+        vm.Repos.Add(r);
+        await vm.ReloadFeed();
+        await vm.ScanRepo(r);
+
+        await vm.PublishRepo(r);
+
+        Assert.StartsWith("OK — packed (feed off): Lib 1.1.0", r.Status);
+        Assert.True(File.Exists(Path.Combine(shared, "Lib.1.1.0.nupkg")));
+        Assert.Empty(Directory.GetFiles(feed));
+        Assert.Empty(Directory.GetDirectories(Path.GetTempPath(), "RepoSync-stage-*").Where(d => Directory.GetFiles(d).Length > 0)); // staging cleaned up
+
+        // Nothing is kept in the feed, so the project still looks ahead of it; the history says every target already has it.
+        await vm.PublishRepo(r);
+        Assert.StartsWith("OK — nothing to publish", r.Status);
+    }
+}
+
+public sealed class LogAndCancelTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "RepoSyncLog-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public void The_log_appends_lines_and_drops_the_oldest_half_when_big()
+    {
+        var log = new ActivityLog(Path.Combine(_dir, "log.txt"));
+        log.Write("A", "first\nsecond");
+        Assert.Single(File.ReadAllLines(log.Path));
+        Assert.Contains("A  first second", File.ReadAllText(log.Path));
+
+        File.WriteAllText(log.Path, string.Concat(Enumerable.Range(0, 20000).Select(i => $"line {i} {new string('x', 40)}\n")));
+        log.Write("B", "new");
+        var lines = File.ReadAllLines(log.Path);
+        Assert.True(lines.Length < 12000);
+        Assert.EndsWith("new", lines[^1]);
+        Assert.DoesNotContain("line 0 ", lines[0]);
+    }
+
+    [Fact]
+    public async Task A_failed_rebuild_is_logged_and_nothing_is_cancellable_afterwards()
+    {
+        var log = new ActivityLog(Path.Combine(_dir, "log.txt"));
+        var vm = new MainViewModel(new FakeServices(), "9.9.9", new Settings(), _ => { }, log);
+        var row = new ProjectRow("App/App.csproj", "Executable", "", "", "", "why", Path.Combine(_dir, "missing", "App.csproj"));
+        Assert.False(vm.CanCancel);
+
+        await vm.RebuildProject(row);
+
+        Assert.StartsWith("Rebuild failed", row.Result);
+        Assert.False(vm.CanCancel);
+        Assert.Contains("rebuild App/App.csproj", File.ReadAllText(log.Path));
     }
 }

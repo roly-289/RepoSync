@@ -53,8 +53,9 @@ the pull, so local changes or diverged branches are reported as errors and never
 The **Repos** tab has the table and the main buttons (Load repos, Dry run, Select, Check, Update). Everything else is on the **Settings** tab:
 
 - **GitHub:** the profile and the token.
-- **Folders:** the local folder the repos are cloned into, and the NuGet feed folder.
-- **Publish targets:** a list of where Publish brings packages up to date. GitHub Packages is always listed (tick it on or off);
+- **Folders:** the local folder the repos are cloned into.
+- **Publish targets:** the **NuGet feed** folder comes first (the hub packages are collected into; untick it to stage them in a temporary folder and send them to the other targets only), then a list of the
+  other targets Publish brings up to date. GitHub Packages is always listed (tick it on or off);
   **Add folder…** adds another feed folder, for example a shared one. Each target has its own tick box, and folders can be browsed to
   or removed. Settings saved before targets existed are converted automatically.
 - **Options:** theme, *Add -local suffix*, *Auto-tag*, *Include libraries not yet in feed*, *Row buttons*, and the side pane options.
@@ -82,6 +83,27 @@ A `-local` version label (UIKit's default for a local build) is dropped when pac
 `2.0.0` (the plain version is passed to `dotnet pack`), and a `-local` package built into `bin` is not collected. Other labels
 such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instead: `2.0.0` is packed as `2.0.0-local`
 (and `-local` packages built into `bin` are collected). It is off by default.
+
+The **Details** pane lists the branches on GitHub (as last fetched) compared with the default branch: how many commits each has that the default
+lacks, how far behind it is, and its last commit. A branch that is not merged has a **Merge into master** button, which merges it with a merge
+commit and pushes (asking first; *Dry run* only says what it would do). The **Merge…** button still lets you type a branch name. In the commit
+graph the branch and tag names come first on each row (`[● master, origin/master]  message`, `●` marks the checked-out branch), so each name sits
+beside the commit its branch points to.
+
+### Does a package match the code?
+
+Commits have no versions, so for each library the Details pane finds the commit its version belongs to, in this order: a tag for the version (`v1.2.0`,
+`1.2.0`, or one naming the package such as `Lib-v1.2.0` or `Lib/1.2.0`; Auto-tag creates `v<version>` when a version changes), the commit it was packed from
+(Publish records it when it packs a clean working tree), or the commit that put the version in the project file. It then counts the commits since that touched the project's folder and says either
+*Matches the code* or *Code has changed: N commits to Lib/ since 1.2.0 …, bump the version, then Publish*. Commits elsewhere in the repo are
+ignored (changes to other projects it depends on are not detected). In the commit graph, a commit a package was packed from is marked
+`⇪ Lib 1.2.0 → GitHub, feed`.
+
+### Log, history and Cancel
+
+Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is
+dropped when it passes 512 KB. The Details pane shows when Publish last added or pushed something for a repo, and, under each package, which version went to which target and when (remembered between runs). With the feed switched off that history is what stops an unchanged package being rebuilt and sent again. While a publish, pack or
+rebuild runs, **Cancel** appears next to *Load repos*: it stops the running `dotnet` command (anything already moved into the feed stays there).
 
 ### Merge and tag
 
@@ -124,7 +146,7 @@ Each app (Exe/WinExe project) has three buttons:
 - **Upgrade**: pull, close, rebuild, start (only if it was running). With *Auto-tag* on, the pull also tags a version change.
 
 RepoSync can upgrade itself: it builds to a temporary folder, quits, and a hidden helper copies the build over the old files and starts it again.
-This applies when the running RepoSync is the Release build of the repo you upgrade.
+This applies when the running RepoSync is the Release build of the repo you upgrade. RepoSync asks before it upgrades or restarts itself.
 
 ## Theme
 

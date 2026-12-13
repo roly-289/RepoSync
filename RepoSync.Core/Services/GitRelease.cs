@@ -46,6 +46,100 @@ public static partial class GitRelease
     /// Merges <c>origin/branch</c> into the default branch with a merge commit and pushes it. A conflict aborts the merge and
     /// leaves the repo as it was; nothing is ever resolved automatically.
     /// </summary>
+    /// <summary>
+    /// Says whether <paramref name="version"/> of the project still matches its code. Commits have no versions, so it finds the commit the
+    /// version belongs to (<paramref name="knownCommit"/> from the publish history, else the tag <c>v&lt;version&gt;</c>, else the commit that
+    /// put the version in the project file) and counts the commits since that touched the project's folder.
+    /// </summary>
+    public static string CodeVsVersion(string dir, string projectPath, string version, string knownCommit = "", string package = "")
+    {
+        var relDir = Path.GetRelativePath(dir, Path.GetDirectoryName(projectPath)!).Replace('\\', '/');
+        var project = relDir == "." ? "the repo" : relDir + "/";
+        var spec = relDir == "." ? "." : relDir;
+
+        var (source, commit) = ("", "");
+        if (FindVersionTag(dir, version, package) is { } found) (source, commit) = ($"tagged {found.Tag}", found.Commit);
+        if (commit == "" && knownCommit != "" && GitService.Run(dir, $"rev-parse -q --verify {knownCommit}^{{commit}}").code == 0) (source, commit) = ("published from", knownCommit);
+        if (commit == "")
+        {
+            var rel = Path.GetRelativePath(dir, projectPath).Replace('\\', '/');
+            foreach (var needle in new[] { $"<Version>{version}</Version>", version })
+            {
+                var log = GitService.Run(dir, $"log -S\"{needle}\" --format=%H -- \"{rel}\"");
+                var last = log.output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+                if (log.code == 0 && last != null) { (source, commit) = ("set in the project", last); break; }
+            }
+        }
+        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag for it, and no commit that set it in the project file.";
+
+        var shortSha = commit.Length > 7 ? commit[..7] : commit;
+        var count = GitService.Run(dir, $"rev-list --count {commit}..HEAD -- \"{spec}\"");
+        _ = int.TryParse(count.output.Trim(), out var since);
+        if (count.code != 0) return $"{version} ({source} {shortSha}): could not compare with HEAD.";
+        if (since == 0) return $"Matches the code: {version} ({source} {shortSha}) and nothing in {project} has changed since.";
+
+        var latest = GitService.Run(dir, $"log -1 --format=%h%x1f%s%x1f%cs -- \"{spec}\"").output.Split('\x1f');
+        var tail = latest.Length >= 3 ? $"; latest {latest[0]} \"{latest[1]}\" ({latest[2].Trim()})" : "";
+        return $"Code has changed: {since} commit{(since == 1 ? "" : "s")} to {project} since {version} ({source} {shortSha}){tail}. Bump the version, then Publish.";
+    }
+
+    /// <summary>
+    /// The tag that marks a version: <c>v1.2.0</c>, <c>1.2.0</c>, or one that names the package (<c>Lib-v1.2.0</c>, <c>Lib/1.2.0</c>…), in that order.
+    /// A tag only counts if it ends with the whole version (1.2.0 is not 11.2.0). Returns the tag and the commit it points to.
+    /// </summary>
+    public static (string Tag, string Commit)? FindVersionTag(string dir, string version, string package = "")
+    {
+        if (version == "" || version.Contains('*') || version.Contains('?') || version.Contains('[')) return null;
+        var (code, list) = GitService.Run(dir, $"tag --list \"*{version}\"");
+        if (code != 0) return null;
+        bool Whole(string t) => t.Length == version.Length || !(char.IsDigit(t[t.Length - version.Length - 1]) || t[t.Length - version.Length - 1] == '.');
+        int Rank(string t) => t == "v" + version ? 0 : t == version ? 1
+            : package != "" && t.StartsWith(package, StringComparison.OrdinalIgnoreCase) ? 2 : 3;
+        foreach (var tag in list.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                     .Where(t => IsSafeName(t) && Whole(t)).OrderBy(Rank).ThenBy(t => t, StringComparer.Ordinal))
+        {
+            var sha = GitService.Run(dir, $"rev-parse -q --verify \"refs/tags/{tag}^{{commit}}\"");
+            if (sha.code == 0 && sha.output.Trim() != "") return (tag, sha.output.Trim());
+        }
+        return null;
+    }
+
+    /// <summary>A branch on GitHub other than the default one, and how far it is from it.</summary>
+    /// <param name="Ahead">Commits on the branch that the default branch lacks (0 = already merged).</param>
+    /// <param name="Behind">Commits on the default branch that the branch lacks.</param>
+    public sealed record BranchInfo(string Name, string Target, int Ahead, int Behind, DateTime When, string Subject);
+
+    /// <summary>
+    /// The remote branches (origin/*) except the default one, newest first (at most <paramref name="max"/>), compared with
+    /// origin/&lt;default&gt;. Uses what was last fetched; it does not touch the network.
+    /// </summary>
+    public static List<BranchInfo> Branches(string dir, int max = 40)
+    {
+        var target = DefaultBranch(dir);
+        var (code, list) = GitService.Run(dir, "for-each-ref --sort=-committerdate --format=%(refname:short)%x1f%(committerdate:unix)%x1f%(subject) refs/remotes/origin");
+        var result = new List<BranchInfo>();
+        if (code != 0) return result;
+        var hasTarget = GitService.Run(dir, $"rev-parse -q --verify refs/remotes/origin/{target}").code == 0;
+        foreach (var line in list.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var f = line.TrimEnd('\r').Split('\x1f');
+            if (f.Length < 3 || !f[0].StartsWith("origin/")) continue;
+            var name = f[0]["origin/".Length..];
+            if (name == "HEAD" || name == target || !IsSafeName(name)) continue;
+            int ahead = 0, behind = 0;
+            if (hasTarget)
+            {
+                var (c, counts) = GitService.Run(dir, $"rev-list --left-right --count \"origin/{target}...origin/{name}\"");
+                var parts = counts.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+                if (c == 0 && parts.Length == 2) { int.TryParse(parts[0], out behind); int.TryParse(parts[1], out ahead); }
+            }
+            var when = long.TryParse(f[1], out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime : default;
+            result.Add(new BranchInfo(name, target, ahead, behind, when, f[2]));
+            if (result.Count >= max) break;
+        }
+        return result;
+    }
+
     public static string Merge(string root, RepoItem r, string branch)
     {
         var dir = Path.Combine(root, r.Name);

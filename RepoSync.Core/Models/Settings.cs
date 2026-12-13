@@ -15,6 +15,7 @@ public class Settings
     public bool ShowGraph { get; set; } = true;
     public string PaneMode { get; set; } = "Graph"; // side pane: Graph, Details or Both
     public bool AutoTag { get; set; }
+    public bool FeedEnabled { get; set; } = true;            // false: Publish does not keep packages in the NuGet feed folder
     public List<PublishTarget> Targets { get; set; } = [];   // where Publish brings packages up to date
     public bool PublishToGitHub { get; set; } = true;        // before Targets existed: read only to migrate
     public string ExtraFolders { get; set; } = "";           // before Targets existed: ";"-separated folders, read only to migrate

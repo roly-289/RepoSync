@@ -18,6 +18,12 @@ public sealed class PackageRow : ObservableObject
     public string Built { get; init; } = "";
     public NuGetVersion? FeedVersion { get; init; }
     public string Project { get; init; } = "";
+    /// <summary>Where and when Publish last sent this package ("GitHub 1.1.5 (Fri 14:02); feed 1.1.5 (…)").</summary>
+    public string History { get; init; } = "";
+    public bool HasHistory => History != "";
+    /// <summary>Whether the version still matches the code in git (see <see cref="GitRelease.CodeVsVersion"/>).</summary>
+    public string Source { get; init; } = "";
+    public bool HasSource => Source != "";
 
     public string PackAs => PackVersion?.ToNormalizedString() ?? "";
     public string Feed => FeedVersion?.ToNormalizedString() ?? "—";
@@ -45,6 +51,20 @@ public sealed class PackageRow : ObservableObject
         if (github > feed) return "GitHub is ahead of the feed";
         return pack != null && pack < feed ? "The project is behind the feed" : "Up to date";
     }
+}
+
+/// <summary>A branch on GitHub and how it compares with the default branch.</summary>
+public sealed class BranchRow(GitRelease.BranchInfo info)
+{
+    public string Name { get; } = info.Name;
+    public string Target { get; } = info.Target;
+    public int Ahead { get; } = info.Ahead;
+    public bool CanMerge => info.Ahead > 0;
+    public string MergeText => $"Merge into {info.Target}";
+    /// <summary>"2 commits not in master, 1 behind" or "merged into master", then when and what the last commit was.</summary>
+    public string Text =>
+        (info.Ahead == 0 ? $"merged into {info.Target}" : $"{info.Ahead} commit{(info.Ahead == 1 ? "" : "s")} not in {info.Target}" + (info.Behind > 0 ? $", {info.Behind} behind" : ""))
+        + (info.When == default ? "" : $" · {info.When:d MMM HH:mm}") + (info.Subject == "" ? "" : $" · {info.Subject}");
 }
 
 /// <summary>One project file of the selected repo and how Pack treats it.</summary>
@@ -84,9 +104,10 @@ public sealed class RepoDetails : ObservableObject
     public string Summary { get => _summary; set => Set(ref _summary, value); }
     public bool Busy { get => _busy; set => Set(ref _busy, value); }
 
+    public ObservableCollection<BranchRow> Branches { get; } = new();
     public ObservableCollection<PackageRow> Packages { get; } = new();
     public ObservableCollection<ProjectRow> Projects { get; } = new();
     public ObservableCollection<string> Notes { get; } = new();
 
-    public void Clear() { Packages.Clear(); Projects.Clear(); Notes.Clear(); }
+    public void Clear() { Branches.Clear(); Packages.Clear(); Projects.Clear(); Notes.Clear(); }
 }

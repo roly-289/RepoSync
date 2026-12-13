@@ -74,10 +74,10 @@ public static partial class PackageCollector
     }
 
     /// <summary>Cleans and rebuilds a project in Release (<c>dotnet build --no-incremental</c>); throws with the first errors if it fails.</summary>
-    public static Task<string> RebuildAsync(string projectPath, string? outputDir = null) =>
+    public static Task<string> RebuildAsync(string projectPath, string? outputDir = null, CancellationToken ct = default) =>
         outputDir == null
-            ? RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo")
-            : RunDotNetAsync(projectPath, "build", projectPath, "-c", "Release", "--no-incremental", "-nologo", "-o", outputDir);
+            ? RunDotNetAsync(projectPath, null, ["build", projectPath, "-c", "Release", "--no-incremental", "-nologo"], ct)
+            : RunDotNetAsync(projectPath, null, ["build", projectPath, "-c", "Release", "--no-incremental", "-nologo", "-o", outputDir], ct);
 
     /// <summary>Where a Release build of the project puts its main assembly (MSBuild's TargetPath).</summary>
     public static async Task<string> TargetPathAsync(string projectPath)

@@ -295,4 +295,112 @@ public sealed class ReleaseTests : IDisposable
         Assert.Equal("OK — tagged v2.0.0 and pushed", r.Status);
         Assert.Equal("v2.0.0", GitService.Run(Bare, "tag --list").output);
     }
+
+    [Fact]
+    public async Task Branches_lists_what_is_not_merged_and_a_branch_can_be_merged_from_the_row()
+    {
+        var r = Cloned();
+        var dir = Path.Combine(_root, r.Name);
+        var list = GitRelease.Branches(dir);
+        var feature = Assert.Single(list);
+        Assert.Equal(("feature", "master", 1, 0), (feature.Name, feature.Target, feature.Ahead, feature.Behind));
+        var row = new BranchRow(feature);
+        Assert.True(row.CanMerge);
+        Assert.StartsWith("1 commit not in master", row.Text);
+        Assert.Contains("feature-work", row.Text);
+
+        var vm = new MainViewModel(_ui, "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        vm.Repos.Add(r);
+        await vm.MergeRepo(r, "feature");   // no prompt: the branch comes from the row
+
+        Assert.DoesNotContain(_ui.Asked, q => q.StartsWith("Merge which branch"));
+        Assert.StartsWith("OK — merged feature into master", r.Status);
+        Assert.False(new BranchRow(Assert.Single(GitRelease.Branches(dir))).CanMerge);
+        Assert.StartsWith("merged into master", new BranchRow(GitRelease.Branches(dir)[0]).Text);
+    }
+
+    [Theory]
+    [InlineData("HEAD -> master, origin/master, origin/HEAD", "Fix", "[● master, origin/master]  Fix")]
+    [InlineData("tag: v1.2.0, feature", "Add", "[tag v1.2.0, feature]  Add")]
+    [InlineData("", "Plain", "Plain")]
+    public void Graph_labels_put_branch_and_tag_names_first(string refs, string subject, string expected) =>
+        Assert.Equal(expected, CommitGraph.Label(refs, subject));
+
+    [Fact]
+    public void Code_vs_version_counts_commits_to_the_project_since_the_version_was_set()
+    {
+        var dir = Path.Combine(_root, "solo");
+        Directory.CreateDirectory(Path.Combine(dir, "Lib"));
+        Directory.CreateDirectory(Path.Combine(dir, "Other"));
+        Git(dir, "init -b master");
+        var proj = Path.Combine(dir, "Lib", "Lib.csproj");
+        File.WriteAllText(proj, "<Project><PropertyGroup><Version>1.0.0</Version></PropertyGroup></Project>");
+        Git(dir, "add -A");
+        Git(dir, "commit -m set-version");
+
+        // No tag and no publish record: found from the commit that put the version in the project file.
+        Assert.StartsWith("Matches the code: 1.0.0 (set in the project", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+
+        File.WriteAllText(Path.Combine(dir, "Other", "x.txt"), "x");   // elsewhere in the repo: the package is unaffected
+        Git(dir, "add -A");
+        Git(dir, "commit -m elsewhere");
+        Assert.StartsWith("Matches the code", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+
+        File.WriteAllText(Path.Combine(dir, "Lib", "A.cs"), "class A { }");
+        Git(dir, "add -A");
+        Git(dir, "commit -m change-lib");
+        var changed = GitRelease.CodeVsVersion(dir, proj, "1.0.0");
+        Assert.StartsWith("Code has changed: 1 commit to Lib/ since 1.0.0", changed);
+        Assert.Contains("change-lib", changed);
+
+        Git(dir, "tag v1.0.0");   // a tag on HEAD wins over the version-change commit
+        Assert.StartsWith("Matches the code: 1.0.0 (tagged v1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+        var first = GitService.Run(dir, "rev-list --max-parents=0 HEAD").output.Trim();
+        Assert.Contains("tagged v1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));   // …and over a publish record
+
+        Git(dir, "tag -d v1.0.0");
+        Git(dir, "tag Lib-1.0.0 " + first);   // a tag naming the package, on the first commit
+        Assert.Contains("tagged Lib-1.0.0", GitRelease.CodeVsVersion(dir, proj, "1.0.0", package: "Lib"));
+        Git(dir, "tag -d Lib-1.0.0");
+        Git(dir, "tag v11.0.0");   // 1.0.0 must not match 11.0.0
+        Assert.DoesNotContain("tagged", GitRelease.CodeVsVersion(dir, proj, "1.0.0"));
+        Assert.Contains("published from", GitRelease.CodeVsVersion(dir, proj, "1.0.0", first));   // no tag: the publish record is used
+        Assert.StartsWith("Can't tell which commit 9.9.9", GitRelease.CodeVsVersion(dir, proj, "9.9.9"));
+    }
+}
+
+public sealed class TagGraphTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncTagGraph-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public async Task Tagging_refreshes_the_graph_so_the_tag_shows_on_its_commit()
+    {
+        foreach (var (k, v) in new[] { ("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t") })
+            Environment.SetEnvironmentVariable(k, v);
+        var bare = Path.Combine(_root, "github.git");
+        var work = Path.Combine(_root, "work");
+        Directory.CreateDirectory(bare);
+        Directory.CreateDirectory(work);
+        Assert.Equal(0, GitService.Run(bare, "init --bare -b master").code);
+        Assert.Equal(0, GitService.Run(work, "init -b master").code);
+        Assert.Equal(0, GitService.Run(work, "commit --allow-empty -m first").code);
+        Assert.Equal(0, GitService.Run(work, $"remote add origin \"{bare}\"").code);
+        Assert.Equal(0, GitService.Run(work, "push origin master").code);
+
+        var ui = new FakeServices();
+        ui.Answers.Enqueue("v1.0.0");
+        var vm = new MainViewModel(ui, "9.9.9", new Settings { LocalFolder = _root }, _ => { });
+        var r = new RepoItem { Name = "work", Branch = "master" };
+        vm.Repos.Add(r);
+        vm.SelectedRepo = r;
+        await Task.Delay(1500); // the graph for the selected repo loads in the background
+
+        await vm.TagRepo(r);
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (DateTime.UtcNow < deadline && !(vm.GraphTree?.Nodes.Any(n => n.Label.Contains("tag v1.0.0")) ?? false)) await Task.Delay(100);
+        Assert.Contains(vm.GraphTree!.Nodes, n => n.Label.Contains("tag v1.0.0"));
+    }
 }

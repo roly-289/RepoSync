@@ -66,6 +66,7 @@
     </Grid.RowDefinitions>
     <WrapPanel Margin="0,0,0,8">
       <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load the repos of the profile (set it, the token and the folders in Settings)" Padding="12,2" Command="{Binding LoadCommand}"/>
+      <Button Content="Cancel" ToolTip="Stop the running publish or rebuild" Padding="12,2" Margin="12,0,0,0" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource B2V}}"/>
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Publish only lists what it would do" VerticalAlignment="Center" Margin="24,0,0,0"/>
     </WrapPanel>
     <Grid Grid.Row="2" x:Name="Body">
@@ -182,13 +183,34 @@
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
 
+            <TextBlock Text="Branches on GitHub" FontWeight="SemiBold" Margin="0,4,0,4"/>
+            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="Compared with the default branch as last fetched (Check or Update fetches). Merge makes a merge commit on the default branch and pushes it."/>
+            <ItemsControl ItemsSource="{Binding Branches}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Text}" Foreground="Gray" TextWrapping="Wrap"/>
+                    <Button Content="{Binding MergeText}" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,4,0,0" HorizontalAlignment="Left"
+                            Visibility="{Binding CanMerge, Converter={StaticResource B2V}}"
+                            Command="{Binding DataContext.MergeBranchCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                  </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
             <TextBlock Text="Packages" FontWeight="SemiBold" Margin="0,4,0,4"/>
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Versions of each library package: in the project, as Publish would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>
             <ItemsControl ItemsSource="{Binding Packages}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,8">
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
                     <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <WrapPanel>
                       <TextBlock Margin="0,0,12,0"><Run Text="Project " Foreground="Gray"/><Run Text="{Binding ProjectVersion, Mode=OneWay}"/></TextBlock>
@@ -198,7 +220,10 @@
                       <TextBlock Margin="0,0,12,0"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHub, Mode=OneWay}"/></TextBlock>
                     </WrapPanel>
                     <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Visibility="{Binding HasSource, Converter={StaticResource B2V}}"/>
+                    <TextBlock Text="{Binding History, StringFormat=Published: {0}}" Foreground="Gray" TextWrapping="Wrap" Visibility="{Binding HasHistory, Converter={StaticResource B2V}}"/>
                   </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -207,9 +232,11 @@
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Publish treats a project as a library when it is an SDK-style project that is packable (IsPackable is not false), is not a test project (no Microsoft.NET.Test.Sdk), and is not an application (OutputType Exe or WinExe, unless PackAsTool). Two projects with one package ID are both skipped."/>
             <ItemsControl ItemsSource="{Binding Projects}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,8">
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
                     <TextBlock Text="{Binding Project}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <WrapPanel>
                       <TextBlock Margin="0,0,12,0"><Run Text="Kind " Foreground="Gray"/><Run Text="{Binding Kind, Mode=OneWay}"/></TextBlock>
@@ -231,6 +258,7 @@
                                  Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
                     </StackPanel>
                   </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -268,12 +296,16 @@
       <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <TextBlock Text="Local folder" VerticalAlignment="Center"/>
         <DockPanel Grid.Column="1"><Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFolderCommand}"/><TextBox x:Name="FolderBox" Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Where the repos are cloned"/></DockPanel></Grid>
-      <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-        <TextBlock Text="NuGet feed" VerticalAlignment="Center"/>
-        <DockPanel Grid.Column="1"><Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFeedCommand}"/><TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Packages from bin folders and new packs go here first; every target below is then brought up to date from it"/></DockPanel></Grid>
       <TextBlock Text="Publish targets" FontWeight="SemiBold" Margin="0,12,0,2"/>
       <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,6"
-                 Text="Publish moves packages into the NuGet feed above, then brings each ticked target up to date with the newest version of every library. Add a folder for another feed, for example a shared one."/>
+                 Text="Publish first moves or packs everything into the NuGet feed folder, then brings each ticked target up to date with the newest version of every library. Untick the feed to send new packages to the other targets only. Add a folder for another feed, for example a shared one."/>
+      <DockPanel Margin="0,0,0,4">
+        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding FeedEnabled}" VerticalAlignment="Center" Margin="0,0,8,0"
+                  ToolTip="Keep packages in this folder. Off: Publish stages them in a temporary folder and only sends them to the other targets (the folder is still read to see which versions are new, so nothing is remembered between publishes)"/>
+        <TextBlock DockPanel.Dock="Left" Width="110" Text="NuGet feed" VerticalAlignment="Center"/>
+        <Button DockPanel.Dock="Right" Content="Browse…" Margin="6,0,0,0" Padding="10,2" Command="{Binding BrowseFeedCommand}"/>
+        <TextBox x:Name="FeedBox" Text="{Binding FeedFolder, UpdateSourceTrigger=PropertyChanged}" ToolTip="Packages from bin folders and new packs go here first; every other target is brought up to date from it"/>
+      </DockPanel>
       <ItemsControl ItemsSource="{Binding Targets}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
@@ -296,6 +328,7 @@
       <Button Content="Add folder…" HorizontalAlignment="Left" Padding="10,2" Margin="0,2,0,6" Command="{Binding AddFolderTargetCommand}"/>
 
       <TextBlock Text="Options" FontWeight="SemiBold" Margin="0,12,0,6"/>
+      <Button Content="Open activity log" HorizontalAlignment="Left" Padding="10,2" Margin="0,0,0,8" Command="{Binding OpenLogCommand}" ToolTip="What updates, publishes and rebuilds did, with times (%APPDATA%\RepoSync\log.txt)"/>
       <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Text="Theme" VerticalAlignment="Center"/>
         <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="120" SelectedItem="{Binding Theme}"/></Grid>

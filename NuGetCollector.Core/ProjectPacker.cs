@@ -138,7 +138,7 @@ public static partial class PackageCollector
             string status;
             try
             {
-                await PackAndMoveAsync(project, target, warnings);
+                await PackAndMoveAsync(project, target, warnings, ct);
                 status = "Packed and moved";
             }
             catch (Exception ex) when (IsExpectedError(ex))
@@ -193,7 +193,7 @@ public static partial class PackageCollector
 
     /// <summary>Packs the given projects in Release and moves each package into the feed folder.</summary>
     public static async Task<IReadOnlyList<PackageResult>> PackAsync(
-        IEnumerable<PackCandidate> candidates, string feedFolder, IProgress<string>? progress = null)
+        IEnumerable<PackCandidate> candidates, string feedFolder, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         var target = Normalize(feedFolder);
         Directory.CreateDirectory(target);
@@ -202,6 +202,7 @@ public static partial class PackageCollector
 
         foreach (var c in candidates)
         {
+            ct.ThrowIfCancellationRequested();
             string status;
             if (c.PackagePath != null) // already built: move it into the feed
             {
@@ -293,18 +294,18 @@ public static partial class PackageCollector
     }
 
     private static async Task PackAndMoveAsync(
-        ProjectInfo project, string target, List<string> warnings)
+        ProjectInfo project, string target, List<string> warnings, CancellationToken ct = default)
     {
         // Pack into an empty folder, so a failed or partial pack never reaches the target.
         var staging = Directory.CreateTempSubdirectory("NuGetCollector-").FullName;
         try
         {
             // With GeneratePackageOnBuild on, "dotnet pack" may not build first.
-            await RunDotNetAsync(project.Path,
+            await RunDotNetAsync(project.Path, null, [
                 "pack", project.Path, "-c", "Release", "-o", staging,
                 "-p:GeneratePackageOnBuild=false",
                 project.Stripped ? $"-p:Version={project.Version.ToNormalizedString()}" : "-p:Unused=1",
-                project.Stripped ? $"-p:PackageVersion={project.Version.ToNormalizedString()}" : "-p:Unused=1");
+                project.Stripped ? $"-p:PackageVersion={project.Version.ToNormalizedString()}" : "-p:Unused=1"], ct);
 
             var package = Directory.GetFiles(staging, "*.nupkg")
                 .Where(file => !IsSymbolsPackage(file))
@@ -336,7 +337,7 @@ public static partial class PackageCollector
         RunDotNetAsync(projectPath, null, arguments);
 
     private static async Task<string> RunDotNetAsync(
-        string projectPath, IReadOnlyDictionary<string, string>? environment, string[] arguments)
+        string projectPath, IReadOnlyDictionary<string, string>? environment, string[] arguments, CancellationToken ct = default)
     {
         var startInfo = new ProcessStartInfo("dotnet")
         {
@@ -360,7 +361,8 @@ public static partial class PackageCollector
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
 
-        using var timeout = new CancellationTokenSource(CommandTimeout);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(CommandTimeout);
         try
         {
             await process.WaitForExitAsync(timeout.Token);
@@ -368,6 +370,7 @@ public static partial class PackageCollector
         catch (OperationCanceledException)
         {
             process.Kill(entireProcessTree: true);
+            ct.ThrowIfCancellationRequested(); // cancelled by the caller, not a timeout
             throw new TimeoutException($"dotnet {arguments[0]} took too long and was stopped.");
         }
 

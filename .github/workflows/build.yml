@@ -1,8 +1,7 @@
 name: build
+# Runs only when started by hand (Actions > build > Run workflow); nothing runs on a push or a pull request.
 on:
-  push:
-    branches: [master, main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
