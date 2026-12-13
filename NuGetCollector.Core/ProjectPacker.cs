@@ -138,7 +138,7 @@ public static partial class PackageCollector
             string status;
             try
             {
-                await PackAndMoveAsync(project, target, warnings, ct);
+                await PackAndMoveAsync(project, target, warnings);
                 status = "Packed and moved";
             }
             catch (Exception ex) when (IsExpectedError(ex))
@@ -220,7 +220,7 @@ public static partial class PackageCollector
             try
             {
                 var project = new ProjectInfo(c.Id, NuGetVersion.Parse(c.Version), c.ProjectPath, Confirmed: true, Stripped: c.ForceVersion);
-                await PackAndMoveAsync(project, target, warnings);
+                await PackAndMoveAsync(project, target, warnings, ct);
                 status = "Packed and moved";
             }
             catch (Exception ex) when (IsExpectedError(ex))
