@@ -62,15 +62,22 @@ public static partial class GitRelease
         if (commit == "" && knownCommit != "" && GitService.Run(dir, $"rev-parse -q --verify {knownCommit}^{{commit}}").code == 0) (source, commit) = ("published from", knownCommit);
         if (commit == "")
         {
-            var rel = Path.GetRelativePath(dir, projectPath).Replace('\\', '/');
-            foreach (var needle in new[] { $"<Version>{version}</Version>", version })
+            // The version may be set in the project file or in a Directory.Build.props above it (up to the repo root).
+            var files = new List<string> { Path.GetRelativePath(dir, projectPath).Replace('\\', '/') };
+            for (var d = Path.GetDirectoryName(projectPath); d != null && Path.GetRelativePath(dir, d) is var up && !up.StartsWith(".."); d = Path.GetDirectoryName(d))
             {
-                var log = GitService.Run(dir, $"log -S\"{needle}\" --format=%H -- \"{rel}\"");
+                if (File.Exists(Path.Combine(d, "Directory.Build.props"))) files.Add(Path.GetRelativePath(dir, Path.Combine(d, "Directory.Build.props")).Replace('\\', '/'));
+                if (Path.GetFullPath(d).TrimEnd('\\', '/') == Path.GetFullPath(dir).TrimEnd('\\', '/')) break;
+            }
+            var rel = string.Join(" ", files.Select(f => $"\"{f}\""));
+            foreach (var needle in new[] { $"<Version>{version}</Version>", $"<VersionPrefix>{version}</VersionPrefix>", version })
+            {
+                var log = GitService.Run(dir, $"log -S\"{needle}\" --format=%H -- {rel}");
                 var last = log.output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
                 if (log.code == 0 && last != null) { (source, commit) = ("set in the project", last); break; }
             }
         }
-        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag for it, and no commit that set it in the project file.";
+        if (commit == "") return $"Can't tell which commit {version} belongs to: no publish record, no tag for it, and no commit that set it in the project file or Directory.Build.props.";
 
         var shortSha = commit.Length > 7 ? commit[..7] : commit;
         var count = GitService.Run(dir, $"rev-list --count {commit}..HEAD -- \"{spec}\"");
