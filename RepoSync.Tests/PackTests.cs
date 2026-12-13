@@ -271,3 +271,66 @@ public class PackageRowTests
         Assert.Equal("In the feed", row.Status);
     }
 }
+
+public class PackageStateTests
+{
+    static NuGetVersion V(string s) => NuGetVersion.Parse(s);
+    static PackageRow Row(string pack, string? feed, string source = "Matches the code: …") =>
+        new() { Id = "A", ProjectVersion = pack, PackVersion = V(pack), FeedVersion = feed == null ? null : V(feed), Source = source };
+
+    [Fact]
+    public void One_glance_state_follows_the_feed_GitHub_and_code()
+    {
+        var row = Row("1.0.0", "1.0.0");
+        Assert.Equal("…", row.State.Glyph);                          // GitHub not looked up yet
+        row.SetGitHub([V("1.0.0")], null);
+        Assert.Equal(("✔", StateChip.Green), (row.State.Glyph, row.State.Color));
+
+        row.SetGitHub([], null);                                      // not on GitHub: needs publishing
+        Assert.Equal(("○", "⇪"), (row.GitHubChip.Glyph, row.State.Glyph));
+
+        row.SetGitHub([V("1.1.0")], null);                            // GitHub ahead of the project: look at it
+        Assert.Equal(("⚠", "⚠"), (row.GitHubChip.Glyph, row.State.Glyph));
+
+        row.SetGitHub(null, "no token");
+        Assert.Equal("?", row.GitHubChip.Glyph);
+    }
+
+    [Fact]
+    public void Changed_code_outranks_publishing_and_a_missing_feed_package_needs_publishing()
+    {
+        var changed = Row("1.0.0", "1.0.0", "Code has changed: 2 commits …");
+        changed.SetGitHub([V("1.0.0")], null);
+        Assert.Equal(("✎", StateChip.Amber), (changed.State.Glyph, changed.State.Color));
+
+        var first = Row("1.0.0", null);
+        first.SetGitHub([], null);
+        Assert.Equal(("○", "⇪"), (first.FeedChip.Glyph, first.State.Glyph));
+
+        var behind = Row("1.0.0", "0.9.0");
+        behind.SetGitHub([V("0.9.0")], null);
+        Assert.Equal(("⇪", "⇪"), (behind.FeedChip.Glyph, behind.State.Glyph));
+    }
+
+    [Fact]
+    public void The_tooltip_carries_the_detail_the_card_leaves_out()
+    {
+        var row = Row("1.0.0", "1.0.0", "Matches the code: 1.0.0 (tagged v1.0.0 abc1234) and nothing in Lib/ has changed since.");
+        row.SetGitHub([V("1.0.0"), V("0.9.0")], null);
+        Assert.Contains("GitHub Packages: 1.0.0 (2 versions)", row.Tip);
+        Assert.Contains("tagged v1.0.0", row.Tip);
+    }
+
+    [Theory]
+    [InlineData("Library", "▤")]
+    [InlineData("Executable", "▶")]
+    [InlineData("Not packable", "⊘")]
+    [InlineData("Library (duplicate ID)", "⚠")]
+    public void Projects_get_a_symbol_for_their_kind(string kind, string glyph)
+    {
+        var p = new ProjectRow("src\\Lib\\Lib.csproj", kind, "Lib", "1.0.0", "1.0.0", "why");
+        Assert.Equal(glyph, p.Glyph);
+        Assert.Equal("Lib", p.Name);
+        Assert.Contains("src\\Lib\\Lib.csproj", p.Tip);
+    }
+}

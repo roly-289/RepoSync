@@ -3,12 +3,20 @@ using NuGet.Versioning;
 
 namespace RepoSync;
 
+/// <summary>A symbol, its colour (hex) and the sentence that explains it (shown as a tooltip).</summary>
+public sealed record StateChip(string Glyph, string Color, string Tip)
+{
+    public const string Green = "#3FB950", Blue = "#58A6FF", Amber = "#D29922", Gray = "#8B949E", Red = "#F85149", Purple = "#BC8CFF";
+}
+
 /// <summary>One package of the selected repo: its versions in the project, the NuGet feed, GitHub Packages and bin, and what to do about it.</summary>
 public sealed class PackageRow : ObservableObject
 {
     string _github = "…";
     NuGetVersion? _githubVersion;
-    bool _githubKnown;
+    bool _githubKnown, _githubDone;
+    string? _githubError;
+    int _githubCount;
 
     public string Id { get; init; } = "";
     /// <summary>The version in the project file.</summary>
@@ -35,10 +43,63 @@ public sealed class PackageRow : ObservableObject
     public void SetGitHub(IReadOnlyList<NuGetVersion>? versions, string? error)
     {
         _githubKnown = error == null && versions != null;
+        _githubDone = true;
+        _githubError = error;
+        _githubCount = versions?.Count ?? 0;
         _githubVersion = versions?.OrderDescending().FirstOrDefault();
         GitHub = error != null ? $"? ({error})" : _githubVersion == null ? "—" : $"{_githubVersion.ToNormalizedString()}  ({versions!.Count})";
-        Raise(nameof(Status));
+        Raise(nameof(Status)); Raise(nameof(GitHubChip)); Raise(nameof(State)); Raise(nameof(Tip));
     }
+
+    // ---- At-a-glance state: symbols with the explanation in a tooltip --------------------------------------------------------------
+
+    // One place (the feed or GitHub) compared with the version the project would pack.
+    StateChip Place(NuGetVersion? there, string place, bool lookedUp, string? error, string extra = "")
+    {
+        if (!lookedUp) return new("…", StateChip.Gray, $"{place}: checking…");
+        if (error != null) return new("?", StateChip.Amber, $"{place}: could not be read ({error})");
+        if (there == null) return new("○", StateChip.Gray, $"{place}: no package yet");
+        var v = there.ToNormalizedString() + extra;
+        if (PackVersion == null || there == PackVersion) return new("✔", StateChip.Green, $"{place}: {v}, same as the project");
+        return there < PackVersion
+            ? new("⇪", StateChip.Blue, $"{place}: {v}, behind the project's {PackAs}")
+            : new("⚠", StateChip.Amber, $"{place}: {v}, ahead of the project's {PackAs}");
+    }
+
+    public StateChip FeedChip => Place(FeedVersion, "NuGet feed", true, null);
+    public StateChip GitHubChip => Place(_githubVersion, "GitHub Packages", _githubDone, _githubError, _githubCount > 1 ? $" ({_githubCount} versions)" : "");
+
+    /// <summary>Whether the version still matches the code in git.</summary>
+    public StateChip CodeChip => Source switch
+    {
+        "" => new("·", StateChip.Gray, "Code: not compared"),
+        var s when s.StartsWith("Matches") => new("✔", StateChip.Green, s),
+        var s when s.StartsWith("Code has changed") => new("✎", StateChip.Amber, s),
+        var s => new("?", StateChip.Gray, s),
+    };
+
+    /// <summary>The one-symbol summary: ⚠ look at it, ✎ code changed (bump the version), ⇪ needs publishing, ✔ all in step.</summary>
+    public StateChip State
+    {
+        get
+        {
+            var places = new[] { FeedChip, GitHubChip };
+            if (places.Any(c => c.Glyph == "⚠") || (PackVersion != null && FeedVersion != null && PackVersion < FeedVersion))
+                return new("⚠", StateChip.Amber, Status);
+            if (CodeChip.Glyph == "✎") return new("✎", StateChip.Amber, CodeChip.Tip);
+            if (places.Any(c => c.Glyph is "⇪" or "○")) return new("⇪", StateChip.Blue, Status);
+            if (places.Any(c => c.Glyph == "…")) return new("…", StateChip.Gray, "Checking GitHub Packages…");
+            if (places.All(c => c.Glyph == "✔") && CodeChip.Glyph is "✔" or "·") return new("✔", StateChip.Green, "Up to date");
+            return new("?", StateChip.Gray, Status);
+        }
+    }
+
+    /// <summary>Everything about the package, for the card's tooltip.</summary>
+    public string Tip => string.Join("\n", new[]
+    {
+        Id, $"Project {ProjectVersion}" + (PackAs != "" && PackAs != ProjectVersion ? $", packs as {PackAs}" : ""),
+        Built != "" ? $"Built in bin: {Built}" : "", FeedChip.Tip, GitHubChip.Tip, Source, History != "" ? "Published: " + History : "", "", Status,
+    }.Where(x => x != ""));
 
     /// <summary>What the three versions say needs doing. GitHub is only considered once it is known.</summary>
     public static string Describe(NuGetVersion? pack, NuGetVersion? feed, NuGetVersion? github, bool githubKnown)
@@ -61,6 +122,12 @@ public sealed class BranchRow(GitRelease.BranchInfo info)
     public int Ahead { get; } = info.Ahead;
     public bool CanMerge => info.Ahead > 0;
     public string MergeText => $"Merge into {info.Target}";
+    public string Glyph => info.Ahead == 0 ? "✔" : "●";
+    public string Color => info.Ahead == 0 ? StateChip.Green : StateChip.Blue;
+    /// <summary>"↑3 ↓1": commits it has that the default lacks, and the other way round.</summary>
+    public string Counts => (info.Ahead > 0 ? $"↑{info.Ahead}" : "") + (info.Behind > 0 ? $" ↓{info.Behind}" : "");
+    public string DateText => info.When == default ? "" : info.When.ToString("d MMM");
+    public string Tip => $"{info.Name}\n{Text}";
     /// <summary>"2 commits not in master, 1 behind" or "merged into master", then when and what the last commit was.</summary>
     public string Text =>
         (info.Ahead == 0 ? $"merged into {info.Target}" : $"{info.Ahead} commit{(info.Ahead == 1 ? "" : "s")} not in {info.Target}" + (info.Behind > 0 ? $", {info.Behind} behind" : ""))
@@ -83,6 +150,15 @@ public sealed class ProjectRow(string project, string kind, string package, stri
     /// <summary>The repo the project belongs to (what Upgrade pulls).</summary>
     public RepoItem? Repo { get; } = repo;
 
+    public string Name => Path.GetFileNameWithoutExtension(Project);
+    public string Glyph => Kind switch { "Library" => "▤", "Executable" => "▶", "Not packable" => "⊘", "Unreadable" => "✖", "Unclear" => "?", _ => "⚠" };
+    public string Color => Kind switch
+    {
+        "Library" => StateChip.Blue, "Executable" => StateChip.Purple, "Not packable" => StateChip.Gray, "Unreadable" => StateChip.Red, _ => StateChip.Amber,
+    };
+    /// <summary>Everything about the project, for the card's tooltip.</summary>
+    public string Tip => $"{Project}\n{Kind}" + (Package != "" ? $": {Package} {Version}" : "") + (PackAs != "" && PackAs != Version ? $" (packs as {PackAs})" : "") + $"\n{Why}";
+
     /// <summary>An application (Exe / WinExe): the projects that get a Rebuild button.</summary>
     public bool IsApp => Kind == "Executable";
 
@@ -102,6 +178,9 @@ public sealed class RepoDetails : ObservableObject
     public string Header { get => _header; set => Set(ref _header, value); }
     /// <summary>Branch, last commit, remote state, dates, folder… one per line.</summary>
     public string Summary { get => _summary; set => Set(ref _summary, value); }
+    /// <summary>The less important facts (folder, solutions, last publish), shown as a tooltip.</summary>
+    public string SummaryTip { get => _summaryTip; set => Set(ref _summaryTip, value); }
+    string _summaryTip = "";
     public bool Busy { get => _busy; set => Set(ref _busy, value); }
 
     public ObservableCollection<BranchRow> Branches { get; } = new();

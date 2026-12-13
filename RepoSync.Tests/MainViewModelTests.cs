@@ -357,7 +357,9 @@ public sealed class DetailsTests : IDisposable
         await vm.RefreshDetailsAsync(r);
 
         Assert.Equal("R", vm.Details.Header);
-        Assert.Contains("Branch: master", vm.Details.Summary);
+        Assert.StartsWith("master", vm.Details.Summary);
+        Assert.Contains("hello", vm.Details.Summary);
+        Assert.Contains("Folder:", vm.Details.SummaryTip);
         var project = Assert.Single(vm.Details.Projects);
         Assert.Equal(("Library", "Lib", "1.1.0"), (project.Kind, project.Package, project.Version));
         var package = Assert.Single(vm.Details.Packages);

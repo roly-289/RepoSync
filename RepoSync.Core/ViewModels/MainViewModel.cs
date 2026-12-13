@@ -540,13 +540,13 @@ public sealed class MainViewModel : ObservableObject
 
         var dir = RepoFolder(r);
         d.Header = r.Name;
-        d.Summary = string.Join("\n", new[]
+        d.Summary = $"{(r.Branch == "" ? "—" : r.Branch)} · {(r.RemoteState == "" ? "not checked" : r.RemoteState)} · {(r.LastUpdatedText == "" ? "never updated" : "updated " + r.LastUpdatedText)} · {(r.Private ? "private" : "public")}"
+                    + (r.LastCommit == "" ? "" : "\n" + r.LastCommit);
+        d.SummaryTip = string.Join("\n", new[]
         {
             $"Folder: {dir}",
-            $"Branch: {(r.Branch == "" ? "—" : r.Branch)}    Last commit: {(r.LastCommit == "" ? "—" : r.LastCommit)}",
+            $"Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
             r.LastPublished is { } lp ? $"Last publish: {lp:ddd HH:mm} — {r.PublishNote}" : "Last publish: never from here",
-            $"Remote: {(r.RemoteState == "" ? "not checked" : r.RemoteState)}    Last updated: {(r.LastUpdatedText == "" ? "never" : r.LastUpdatedText)}",
-            $"{(r.Private ? "Private" : "Public")} repo    Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
         });
         if (!Directory.Exists(Path.Combine(dir, ".git"))) { d.Notes.Add("Not cloned yet: Update clones it."); return; }
         try

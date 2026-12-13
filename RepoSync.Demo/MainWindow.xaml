@@ -171,7 +171,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Details}">
           <StackPanel Margin="8">
             <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding Summary}" Margin="0,4,0,8" Foreground="Gray" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Summary}" ToolTip="{Binding SummaryTip}" Margin="0,4,0,8" Foreground="Gray" TextWrapping="Wrap"/>
             <WrapPanel Margin="0,0,0,8">
             <Button Content="Update" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pull latest and check out the latest branch" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
             <Button Content="Publish" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pack anything in bin or ahead of the feed, then bring every target up to date" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
@@ -183,81 +183,75 @@
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
 
-            <TextBlock Text="Branches on GitHub" FontWeight="SemiBold" Margin="0,4,0,4"/>
-            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
-                       Text="Compared with the default branch as last fetched (Check or Update fetches). Merge makes a merge commit on the default branch and pushes it."/>
+            <TextBlock Margin="0,8,0,4"><Run Text="Branches" FontWeight="SemiBold"/><Run Text="  ⓘ" Foreground="Gray" ToolTip="On GitHub, as last fetched (Check or Update fetches), compared with the default branch.&#10;✔ merged   ● has commits the default branch lacks (↑ ahead, ↓ behind)   Merge makes a merge commit on the default branch and pushes it."/></TextBlock>
             <ItemsControl ItemsSource="{Binding Branches}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Text}" Foreground="Gray" TextWrapping="Wrap"/>
-                    <Button Content="{Binding MergeText}" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,4,0,0" HorizontalAlignment="Left"
-                            Visibility="{Binding CanMerge, Converter={StaticResource B2V}}"
-                            Command="{Binding DataContext.MergeBranchCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                  </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Text="Packages" FontWeight="SemiBold" Margin="0,4,0,4"/>
-            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
-                       Text="Versions of each library package: in the project, as Publish would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>
-            <ItemsControl ItemsSource="{Binding Packages}">
-              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <WrapPanel>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Project " Foreground="Gray"/><Run Text="{Binding ProjectVersion, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Packs as " Foreground="Gray"/><Run Text="{Binding PackAs, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Bin " Foreground="Gray"/><Run Text="{Binding Built, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="NuGet " Foreground="Gray"/><Run Text="{Binding Feed, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHub, Mode=OneWay}"/></TextBlock>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
-                    <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Visibility="{Binding HasSource, Converter={StaticResource B2V}}"/>
-                    <TextBlock Text="{Binding History, StringFormat=Published: {0}}" Foreground="Gray" TextWrapping="Wrap" Visibility="{Binding HasHistory, Converter={StaticResource B2V}}"/>
-                  </StackPanel>
+                  <Border Width="230" Margin="0,0,8,8" Padding="8,6" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080" ToolTip="{Binding Tip}">
+                    <StackPanel>
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Foreground="{Binding Color}" FontWeight="Bold" Margin="0,0,6,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Counts}" Foreground="Gray" Margin="6,0,0,0"/>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                      <DockPanel Margin="0,4,0,0">
+                        <Button DockPanel.Dock="Right" Content="Merge" Style="{StaticResource RowButton}" Padding="8,1" ToolTip="{Binding MergeText}"
+                                Visibility="{Binding CanMerge, Converter={StaticResource B2V}}"
+                                Command="{Binding DataContext.MergeBranchCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                        <TextBlock Text="{Binding DateText}" Foreground="Gray" VerticalAlignment="Center"/>
+                      </DockPanel>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="Projects" FontWeight="SemiBold" Margin="0,12,0,4"/>
-            <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
-                       Text="Publish treats a project as a library when it is an SDK-style project that is packable (IsPackable is not false), is not a test project (no Microsoft.NET.Test.Sdk), and is not an application (OutputType Exe or WinExe, unless PackAsTool). Two projects with one package ID are both skipped."/>
+            <TextBlock Margin="0,8,0,4"><Run Text="Packages" FontWeight="SemiBold"/><Run Text="  ⓘ" Foreground="Gray" ToolTip="Each library package: the project version as Publish would name it, against the NuGet feed, GitHub Packages and the code in git. Hover a symbol or a card for the details.&#10;✔ in step   ⇪ behind: Publish   ○ not there yet   ⚠ ahead of the project: look at it   ✎ code changed since the version: bump it   … checking   ? unknown"/></TextBlock>
+            <ItemsControl ItemsSource="{Binding Packages}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="240" Margin="0,0,8,8" Padding="8,6" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080" ToolTip="{Binding Tip}">
+                    <StackPanel>
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding State.Glyph, Mode=OneWay}" Foreground="{Binding State.Color, Mode=OneWay}" FontWeight="Bold" Margin="0,0,6,0" ToolTip="{Binding State.Tip}"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding PackAs}" Foreground="Gray" Margin="6,0,0,0"/>
+                        <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                      <WrapPanel Margin="0,4,0,0">
+                      <TextBlock Margin="0,0,10,0" ToolTip="{Binding FeedChip.Tip}"><Run Text="Feed " Foreground="Gray"/><Run Text="{Binding FeedChip.Glyph, Mode=OneWay}" Foreground="{Binding FeedChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                      <TextBlock Margin="0,0,10,0" ToolTip="{Binding GitHubChip.Tip}"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHubChip.Glyph, Mode=OneWay}" Foreground="{Binding GitHubChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                      <TextBlock Margin="0,0,10,0" ToolTip="{Binding CodeChip.Tip}"><Run Text="Code " Foreground="Gray"/><Run Text="{Binding CodeChip.Glyph, Mode=OneWay}" Foreground="{Binding CodeChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Margin="0,8,0,4"><Run Text="Projects" FontWeight="SemiBold"/><Run Text="  ⓘ" Foreground="Gray" ToolTip="Every project file in the repo. A library is an SDK-style project that is packable, is not a test project and is not an application. Hover a card for why.&#10;▤ library   ▶ application   ⊘ not packable   ? unclear   ⚠ duplicate package ID   ✖ unreadable"/></TextBlock>
             <ItemsControl ItemsSource="{Binding Projects}">
               <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Project}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <WrapPanel>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Kind " Foreground="Gray"/><Run Text="{Binding Kind, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Package " Foreground="Gray"/><Run Text="{Binding Package, Mode=OneWay}"/></TextBlock>
-                      <TextBlock Margin="0,0,12,0"><Run Text="Version " Foreground="Gray"/><Run Text="{Binding Version, Mode=OneWay}"/></TextBlock>
-                    </WrapPanel>
-                    <TextBlock Text="{Binding Why}" Foreground="Gray" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsApp, Converter={StaticResource B2V}}">
-                      <Button Content="Rebuild" Style="{StaticResource RowButton}" Padding="8,2" IsEnabled="{Binding Idle}"
-                              ToolTip="Clean and rebuild this app in Release"
-                              Command="{Binding DataContext.RebuildProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                      <Button Content="Restart" Style="{StaticResource RowButton}" Padding="8,2" Margin="4,0,0,0" IsEnabled="{Binding Idle}"
-                              ToolTip="Close the app if it is running and start it again"
-                              Command="{Binding DataContext.RestartProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                      <Button Content="Upgrade" Style="{StaticResource RowButton}" Padding="8,2" Margin="4,0,0,0" IsEnabled="{Binding Idle}"
-                              ToolTip="Pull, close, rebuild and start the app again (RepoSync restarts itself)"
-                              Command="{Binding DataContext.UpgradeProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
-                      <TextBlock Text="{Binding Result}" Margin="8,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"
-                                 Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
+                  <Border Width="240" Margin="0,0,8,8" Padding="8,6" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080" ToolTip="{Binding Tip}">
+                    <StackPanel>
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding Glyph}" Foreground="{Binding Color}" FontWeight="Bold" Margin="0,0,6,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Version}" Foreground="Gray" Margin="6,0,0,0"/>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                      </DockPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsApp, Converter={StaticResource B2V}}">
+                        <Button Content="Rebuild" Style="{StaticResource RowButton}" Padding="8,1" IsEnabled="{Binding Idle}" ToolTip="Clean and rebuild this app in Release"
+                                Command="{Binding DataContext.RebuildProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                        <Button Content="Restart" Style="{StaticResource RowButton}" Padding="8,1" Margin="4,0,0,0" IsEnabled="{Binding Idle}" ToolTip="Close the app if it is running and start it again"
+                                Command="{Binding DataContext.RestartProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                        <Button Content="Upgrade" Style="{StaticResource RowButton}" Padding="8,1" Margin="4,0,0,0" IsEnabled="{Binding Idle}" ToolTip="Pull, close, rebuild and start the app again (RepoSync restarts itself)"
+                                Command="{Binding DataContext.UpgradeProjectCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
+                      </StackPanel>
+                      <TextBlock Text="{Binding Result}" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
                     </StackPanel>
-                  </StackPanel>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
