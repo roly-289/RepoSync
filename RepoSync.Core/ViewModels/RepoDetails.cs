@@ -89,6 +89,7 @@ public sealed class PackageRow : ObservableObject
         get
         {
             var places = new[] { FeedChip, GitHubChip };
+            if (ProjectVersion == "—") return new("∅", StateChip.Gray, "No library project in this repo produces this package: only an old build in bin is left (see Notes). Nothing to publish from here.");
             if (places.Any(c => c.Glyph == "⚠") || (PackVersion != null && FeedVersion != null && PackVersion < FeedVersion))
                 return new("⚠", StateChip.Amber, Status);
             if (CodeChip.Glyph == "✎") return new("✎", StateChip.Amber, CodeChip.Tip);
