@@ -182,6 +182,8 @@
             <Button Content="Refresh" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Read the repo, the feed and GitHub Packages again" Command="{Binding DataContext.RefreshDetailsCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" Height="3" Margin="0,0,0,8" Visibility="{Binding Busy, Converter={StaticResource B2V}}"/>
+            <TextBlock Text="{Binding AsOf}" Foreground="Gray" FontSize="11" Margin="0,-4,0,4" ToolTip="When the lists below were last read. They are shown at once and refreshed in the background."/>
+            <StackPanel Opacity="{Binding ContentOpacity}">
 
             <TextBlock Margin="0,8,0,4"><Run Text="Branches" FontWeight="SemiBold"/><Run Text="  ⓘ" Foreground="Gray" ToolTip="On GitHub, as last fetched (Check or Update fetches), compared with the default branch.&#10;✔ merged   ● has commits the default branch lacks (↑ ahead, ↓ behind)   Merge makes a merge commit on the default branch and pushes it."/></TextBlock>
             <ItemsControl ItemsSource="{Binding Branches}">
@@ -261,6 +263,7 @@
             <ItemsControl ItemsSource="{Binding Notes}">
               <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,2"/></DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </Grid>

@@ -19,6 +19,10 @@ public sealed class PackageRow : ObservableObject
     int _githubCount;
 
     public string Id { get; init; } = "";
+    /// <summary>What GitHub Packages last said: all versions, whether it has been asked, and why not if it failed.</summary>
+    public IReadOnlyList<NuGetVersion> GitHubVersions { get; private set; } = [];
+    public bool GitHubDone => _githubDone;
+    public string? GitHubError => _githubError;
     /// <summary>The version in the project file.</summary>
     public string ProjectVersion { get; init; } = "";
     /// <summary>What Pack would call it (the -local label dropped or added).</summary>
@@ -44,6 +48,7 @@ public sealed class PackageRow : ObservableObject
     {
         _githubKnown = error == null && versions != null;
         _githubDone = true;
+        GitHubVersions = versions?.ToList() ?? [];
         _githubError = error;
         _githubCount = versions?.Count ?? 0;
         _githubVersion = versions?.OrderDescending().FirstOrDefault();
@@ -117,6 +122,7 @@ public sealed class PackageRow : ObservableObject
 /// <summary>A branch on GitHub and how it compares with the default branch.</summary>
 public sealed class BranchRow(GitRelease.BranchInfo info)
 {
+    public GitRelease.BranchInfo Info => info;
     public string Name { get; } = info.Name;
     public string Target { get; } = info.Target;
     public int Ahead { get; } = info.Ahead;
@@ -181,7 +187,17 @@ public sealed class RepoDetails : ObservableObject
     /// <summary>The less important facts (folder, solutions, last publish), shown as a tooltip.</summary>
     public string SummaryTip { get => _summaryTip; set => Set(ref _summaryTip, value); }
     string _summaryTip = "";
+    /// <summary>A refresh is running: a thin progress bar shows.</summary>
     public bool Busy { get => _busy; set => Set(ref _busy, value); }
+    bool _dim;
+    /// <summary>The repo is being read again: what is shown is the last known state, slightly faded, until the new state replaces it.</summary>
+    public bool Dim { get => _dim; set { if (Set(ref _dim, value)) Raise(nameof(ContentOpacity)); } }
+    public double ContentOpacity => _dim ? 0.6 : 1.0;
+    /// <summary>Which repo the lists belong to (so selecting another repo clears them, but refreshing the same one does not).</summary>
+    public string ShownRepo { get; set; } = "";
+    string _asOf = "";
+    /// <summary>When the lists were last read, e.g. "read 13:05".</summary>
+    public string AsOf { get => _asOf; set => Set(ref _asOf, value); }
 
     public ObservableCollection<BranchRow> Branches { get; } = new();
     public ObservableCollection<PackageRow> Packages { get; } = new();

@@ -99,6 +99,13 @@ Commits have no versions, so for each library the Details pane finds the commit 
 ignored (changes to other projects it depends on are not detected). In the commit graph, a commit a package was packed from is marked
 `⇪ Lib 1.2.0 → GitHub, feed`.
 
+### Details are kept
+
+What the Details pane shows for a repo (branches, projects, packages and the GitHub Packages versions) is saved to
+`%APPDATA%\RepoSync\details.json`. Selecting a repo shows its last known details at once, even after a restart, marked *saved Mon 12:03*; the repo
+is then read again in the background. While that happens the old content stays (slightly faded, with a thin progress bar) and is replaced in one go,
+marked *read 12:05*. Refreshing the repo you are already looking at never blanks it.
+
 ### Log, history and Cancel
 
 Updates, publishes and rebuilds are written to a log, `%APPDATA%\RepoSync\log.txt` (**Settings → Open activity log**); the oldest half is

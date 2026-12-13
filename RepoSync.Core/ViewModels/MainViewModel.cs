@@ -209,9 +209,10 @@ public sealed class MainViewModel : ObservableObject
 
     /// <param name="settings">What to start from (default: the saved settings).</param>
     /// <param name="save">How settings are saved (default: to %APPDATA%\RepoSync\settings.json).</param>
-    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null, ActivityLog? log = null)
+    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null, ActivityLog? log = null, DetailsCache? details = null)
     {
         _log = log;
+        _details = details;
         _ui = ui;
         _version = version;
         _title = $"Repo Sync v{version}";
@@ -497,6 +498,7 @@ public sealed class MainViewModel : ObservableObject
     // ---- Log and cancel ---------------------------------------------------------------------------------------
 
     readonly ActivityLog? _log;
+    readonly DetailsCache? _details;
     readonly List<CancellationTokenSource> _cancellable = [];
 
     void Log(string source, string text) => _log?.Write(source, text);
@@ -535,8 +537,11 @@ public sealed class MainViewModel : ObservableObject
     {
         var seq = ++_detailsSeq;
         var d = Details;
-        d.Clear();
-        if (r == null) { d.Header = "Select a repo"; d.Summary = ""; d.Busy = false; return; }
+        if (r == null)
+        {
+            d.Clear(); d.ShownRepo = ""; d.AsOf = ""; d.Header = "Select a repo"; d.Summary = ""; d.SummaryTip = ""; d.Busy = false; d.Dim = false;
+            return;
+        }
 
         var dir = RepoFolder(r);
         d.Header = r.Name;
@@ -548,26 +553,40 @@ public sealed class MainViewModel : ObservableObject
             $"Solutions: {(r.Solutions.Count == 0 ? "none found" : string.Join(", ", r.Solutions.Select(Path.GetFileName)))}",
             r.LastPublished is { } lp ? $"Last publish: {lp:ddd HH:mm} — {r.PublishNote}" : "Last publish: never from here",
         });
-        if (!Directory.Exists(Path.Combine(dir, ".git"))) { d.Notes.Add("Not cloned yet: Update clones it."); return; }
-        try
+        ShowCachedDetails(r); // another repo: what was last known about it, at once (also from the previous run), not a blank pane
+
+        if (!Directory.Exists(Path.Combine(dir, ".git")))
         {
-            var branches = await Task.Run(() => GitRelease.Branches(dir));
-            if (seq != _detailsSeq) return;
-            foreach (var b in branches) d.Branches.Add(new BranchRow(b));
+            d.Clear(); d.AsOf = ""; d.Notes.Add("Not cloned yet: Update clones it."); d.Busy = false; d.Dim = false;
+            return;
         }
-        catch (Exception ex) { d.Notes.Add("Could not read the branches: " + ex.Message); }
-        if (_feed == null || _feedPath == "") { d.Notes.Add("Set the NuGet feed folder to see the packages."); return; }
 
         d.Busy = true;
+        d.Dim = d.Packages.Count + d.Projects.Count + d.Branches.Count > 0; // only fade something that is actually shown
+        var notes = new List<string>();
         try
         {
+            try
+            {
+                var branches = await Task.Run(() => GitRelease.Branches(dir));
+                if (seq != _detailsSeq) return;
+                Replace(d.Branches, branches.Select(b => new BranchRow(b)));
+            }
+            catch (Exception ex) { notes.Add("Could not read the branches: " + ex.Message); }
+            if (_feed == null || _feedPath == "")
+            {
+                notes.Add("Set the NuGet feed folder to see the packages.");
+                Replace(d.Notes, notes);
+                return;
+            }
+
             var feed = _feed; var feedPath = _feedPath; var includeNew = IncludeNew; var local = LocalSuffix;
             var analysis = await Task.Run(() => PackageCollector.AnalyseRepoAsync(dir, feedPath, feed, includeNew, local));
             if (seq != _detailsSeq) return; // another repo was selected meanwhile
 
-            foreach (var p in analysis.Projects)
-                d.Projects.Add(new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r));
-            foreach (var w in analysis.Warnings) d.Notes.Add(w);
+            var projects = analysis.Projects
+                .Select(p => new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r)).ToList();
+            notes.AddRange(analysis.Warnings);
 
             // One row per library package, plus any package built into bin that no library project explains.
             var rows = new List<PackageRow>();
@@ -581,8 +600,7 @@ public sealed class MainViewModel : ObservableObject
                     Built = built?.ToNormalizedString() ?? "", FeedVersion = inFeed, Project = Path.GetRelativePath(dir, p.Path),
                     Source = await Task.Run(() => GitRelease.CodeVsVersion(dir, p.Path, p.Version,
                         r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase) && h.Version == Norm(p.Version) && h.Commit != "").Select(h => h.Commit).FirstOrDefault() ?? "", p.Id)),
-                    History = string.Join("; ", r.History.Where(h => string.Equals(h.Package, p.Id, StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(h => h.When).Select(h => $"{h.Target} {h.Version} ({h.When:ddd HH:mm})")),
+                    History = HistoryText(r, p.Id),
                 });
             }
             foreach (var b in analysis.BuiltPackages.GroupBy(x => x.Id, StringComparer.OrdinalIgnoreCase)
@@ -591,11 +609,20 @@ public sealed class MainViewModel : ObservableObject
                 feed.TryGetValue(b.Key, out var inFeed);
                 var top = b.Max(x => x.Version);
                 rows.Add(new PackageRow { Id = b.Key, ProjectVersion = "—", PackVersion = top, Built = top.ToNormalizedString(), FeedVersion = inFeed });
-                d.Notes.Add($"{b.Key} {top.ToNormalizedString()} is built in a bin folder but no library project here produces it.");
+                notes.Add($"{b.Key} {top.ToNormalizedString()} is built in a bin folder but no library project here produces it.");
             }
-            foreach (var row in rows.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase)) d.Packages.Add(row);
-            if (rows.Count == 0) d.Notes.Add("No library packages in this repo.");
-            d.Busy = false;
+            if (rows.Count == 0) notes.Add("No library packages in this repo.");
+            rows = rows.OrderBy(x => x.Id, StringComparer.OrdinalIgnoreCase).ToList();
+
+            // What GitHub Packages said last time stays on the new rows until the new answer arrives.
+            foreach (var row in rows)
+                if (d.Packages.FirstOrDefault(o => string.Equals(o.Id, row.Id, StringComparison.OrdinalIgnoreCase)) is { GitHubDone: true } old)
+                    row.SetGitHub(old.GitHubVersions, old.GitHubError);
+
+            Replace(d.Projects, projects);
+            Replace(d.Packages, rows);
+            Replace(d.Notes, notes);
+            d.Dim = false;
 
             // GitHub Packages last: it needs the network, so the rest is already on screen.
             var owner = ProfileName();
@@ -613,9 +640,68 @@ public sealed class MainViewModel : ObservableObject
                 catch (Exception ex) { if (seq == _detailsSeq) row.SetGitHub(null, ex.Message); }
                 finally { gate.Release(); }
             }));
+
+            if (seq == _detailsSeq) { d.AsOf = "read " + DateTime.Now.ToString("HH:mm"); SaveDetails(r); }
         }
         catch (Exception ex) { if (seq == _detailsSeq) d.Notes.Add("Could not read the repo: " + ex.Message); }
-        finally { if (seq == _detailsSeq) d.Busy = false; }
+        finally { if (seq == _detailsSeq) { d.Busy = false; d.Dim = false; } }
+    }
+
+    static void Replace<T>(ObservableCollection<T> list, IEnumerable<T> items)
+    {
+        var fresh = items.ToList();
+        list.Clear();
+        foreach (var i in fresh) list.Add(i);
+    }
+
+    string HistoryText(RepoItem r, string id) =>
+        string.Join("; ", r.History.Where(h => string.Equals(h.Package, id, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(h => h.When).Select(h => $"{h.Target} {h.Version} ({h.When:ddd HH:mm})"));
+
+    /// <summary>Shows the last known details of another repo straight away (from memory, or the saved cache); the same repo is left as it is.</summary>
+    public void ShowCachedDetails(RepoItem r)
+    {
+        var d = Details;
+        if (d.ShownRepo == r.Name) return;
+        d.Clear();
+        d.AsOf = "";
+        d.ShownRepo = r.Name;
+        if (_details?.Get(r.Name) is not { } snap) return;
+
+        Replace(d.Branches, snap.Branches.Select(b => new BranchRow(b)));
+        Replace(d.Projects, snap.Projects.Select(p => new ProjectRow(p.Project, p.Kind, p.Package, p.Version, p.PackAs, p.Why, p.FullPath, r)));
+        Replace(d.Packages, snap.Packages.Select(p =>
+        {
+            var row = new PackageRow
+            {
+                Id = p.Id, ProjectVersion = p.ProjectVersion, PackVersion = NuGetVersion.TryParse(p.PackVersion, out var pv) ? pv : null,
+                Built = p.Built, FeedVersion = NuGetVersion.TryParse(p.Feed, out var fv) ? fv : null, Project = p.Project, Source = p.Source,
+                History = HistoryText(r, p.Id),
+            };
+            if (p.GitHubDone) row.SetGitHub(p.GitHubVersions.Select(v => NuGetVersion.TryParse(v, out var x) ? x : null).OfType<NuGetVersion>().ToList(), p.GitHubError);
+            return row;
+        }));
+        Replace(d.Notes, snap.Notes);
+        d.AsOf = "saved " + snap.When.ToString("ddd HH:mm");
+    }
+
+    void SaveDetails(RepoItem r)
+    {
+        if (_details == null) return;
+        var d = Details;
+        _details.Put(r.Name, new DetailsSnapshot
+        {
+            When = DateTime.Now,
+            Branches = d.Branches.Select(b => b.Info).ToList(),
+            Projects = d.Projects.Select(p => new ProjectSnap(p.Project, p.Kind, p.Package, p.Version, p.PackAs, p.Why, p.FullPath)).ToList(),
+            Packages = d.Packages.Select(p => new PackageSnap
+            {
+                Id = p.Id, ProjectVersion = p.ProjectVersion, PackVersion = p.PackAs, Built = p.Built, Feed = p.FeedVersion?.ToNormalizedString() ?? "",
+                Project = p.Project, Source = p.Source, GitHubDone = p.GitHubDone, GitHubError = p.GitHubError,
+                GitHubVersions = p.GitHubVersions.Select(v => v.ToNormalizedString()).ToList(),
+            }).ToList(),
+            Notes = d.Notes.ToList(),
+        });
     }
 
     /// <summary>Cleans and rebuilds one project of the selected repo (an app) in Release, showing the outcome on its row.</summary>

@@ -609,3 +609,67 @@ public sealed class LogAndCancelTests : IDisposable
         Assert.Contains("rebuild App/App.csproj", File.ReadAllText(log.Path));
     }
 }
+
+public sealed class DetailsCacheTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "RepoSyncCache-" + Guid.NewGuid().ToString("N"));
+    public DetailsCacheTests() => Directory.CreateDirectory(_root);
+    public void Dispose() { try { Directory.Delete(_root, true); } catch { /* temp folder */ } }
+
+    [Fact]
+    public void Snapshots_survive_a_restart()
+    {
+        var file = Path.Combine(_root, "details.json");
+        new DetailsCache(file).Put("R", new DetailsSnapshot
+        {
+            When = new DateTime(2026, 12, 13, 13, 5, 0),
+            Branches = [new GitRelease.BranchInfo("feature", "master", 2, 1, new DateTime(2026, 12, 12), "work")],
+            Packages = [new PackageSnap { Id = "Lib", Feed = "1.0.0", GitHubDone = true, GitHubVersions = ["1.0.0", "0.9.0"] }],
+            Notes = ["a note"],
+        });
+
+        var back = new DetailsCache(file).Get("r")!;   // a new instance reads the file; repo names are case-insensitive
+        Assert.Equal(("feature", 2, 1), (back.Branches[0].Name, back.Branches[0].Ahead, back.Branches[0].Behind));
+        Assert.Equal(["1.0.0", "0.9.0"], back.Packages[0].GitHubVersions);
+        Assert.Equal("a note", Assert.Single(back.Notes));
+        Assert.Null(new DetailsCache(Path.Combine(_root, "none.json")).Get("R"));
+    }
+
+    [Fact]
+    public async Task Details_of_a_repo_are_shown_at_once_from_the_saved_cache_and_kept_while_refreshing()
+    {
+        var feed = Path.Combine(_root, "feed");
+        Directory.CreateDirectory(feed);
+        Directory.CreateDirectory(Path.Combine(_root, "R", ".git"));
+        var proj = Path.Combine(_root, "R", "Lib");
+        Directory.CreateDirectory(proj);
+        File.WriteAllText(Path.Combine(proj, "Lib.csproj"),
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Version>1.1.0</Version></PropertyGroup></Project>");
+        var file = Path.Combine(_root, "details.json");
+        var settings = new Settings { LocalFolder = _root, NuGetFeed = feed };
+
+        var first = new MainViewModel(new FakeServices(), "9.9.9", settings, _ => { }, null, new DetailsCache(file));
+        var r = new RepoItem { Name = "R" };
+        first.Repos.Add(r);
+        await first.ReloadFeed();
+        await first.RefreshDetailsAsync(r);
+        Assert.StartsWith("read", first.Details.AsOf);
+        Assert.True(File.Exists(file));
+
+        // A new session: the details are there before anything is read.
+        var second = new MainViewModel(new FakeServices(), "9.9.9", settings, _ => { }, null, new DetailsCache(file));
+        var r2 = new RepoItem { Name = "R" };
+        second.Repos.Add(r2);
+        second.ShowCachedDetails(r2);
+        Assert.Equal("Lib", Assert.Single(second.Details.Packages).Id);
+        Assert.Equal("Lib", Assert.Single(second.Details.Projects).Package);
+        Assert.StartsWith("saved", second.Details.AsOf);
+
+        // Refreshing the same repo does not blank it: the rows are replaced only once the new ones are ready.
+        await second.ReloadFeed();
+        await second.RefreshDetailsAsync(r2);
+        Assert.Equal("Lib", Assert.Single(second.Details.Packages).Id);
+        Assert.StartsWith("read", second.Details.AsOf);
+        Assert.False(second.Details.Dim);
+    }
+}
