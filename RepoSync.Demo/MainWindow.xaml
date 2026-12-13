@@ -187,15 +187,18 @@
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Compared with the default branch as last fetched (Check or Update fetches). Merge makes a merge commit on the default branch and pushes it."/>
             <ItemsControl ItemsSource="{Binding Branches}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,8">
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding Text}" Foreground="Gray" TextWrapping="Wrap"/>
                     <Button Content="{Binding MergeText}" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,4,0,0" HorizontalAlignment="Left"
                             Visibility="{Binding CanMerge, Converter={StaticResource B2V}}"
                             Command="{Binding DataContext.MergeBranchCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
                   </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -203,9 +206,11 @@
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Versions of each library package: in the project, as Publish would name it, built in bin, in your NuGet feed folder, and on GitHub Packages (needs read:packages; the count is how many versions)."/>
             <ItemsControl ItemsSource="{Binding Packages}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,8">
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
                     <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <WrapPanel>
                       <TextBlock Margin="0,0,12,0"><Run Text="Project " Foreground="Gray"/><Run Text="{Binding ProjectVersion, Mode=OneWay}"/></TextBlock>
@@ -218,6 +223,7 @@
                     <TextBlock Text="{Binding Source}" TextWrapping="Wrap" Visibility="{Binding HasSource, Converter={StaticResource B2V}}"/>
                     <TextBlock Text="{Binding History, StringFormat=Published: {0}}" Foreground="Gray" TextWrapping="Wrap" Visibility="{Binding HasHistory, Converter={StaticResource B2V}}"/>
                   </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -226,9 +232,11 @@
             <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                        Text="Publish treats a project as a library when it is an SDK-style project that is packable (IsPackable is not false), is not a test project (no Microsoft.NET.Test.Sdk), and is not an application (OutputType Exe or WinExe, unless PackAsTool). Two projects with one package ID are both skipped."/>
             <ItemsControl ItemsSource="{Binding Projects}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Margin="0,0,0,8">
+                  <Border Width="320" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="#50808080" Background="#14808080">
+                  <StackPanel>
                     <TextBlock Text="{Binding Project}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                     <WrapPanel>
                       <TextBlock Margin="0,0,12,0"><Run Text="Kind " Foreground="Gray"/><Run Text="{Binding Kind, Mode=OneWay}"/></TextBlock>
@@ -250,6 +258,7 @@
                                  Visibility="{Binding HasResult, Converter={StaticResource B2V}}"/>
                     </StackPanel>
                   </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
