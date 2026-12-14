@@ -1,3 +1,4 @@
+using System.Windows.Media;
 using BranchKit;
 
 namespace RepoSync;
@@ -5,14 +6,14 @@ namespace RepoSync;
 /// <summary>Builds the BranchKit commit tree shown beside the repo list.</summary>
 public static class CommitGraph
 {
-    // "◉ master  ◆ origin/master  ▸  subject" (◆ branch, ◉ checked out, ⚑ tag): the branch and tag names come first, so they sit right beside the branch's tip.
-    public static string Label(string refs, string subject)
-    {
-        var names = refs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => x.StartsWith("HEAD -> ") ? "◉ " + x["HEAD -> ".Length..] : x.StartsWith("tag: ") ? "⚑ " + x["tag: ".Length..] : "◆ " + x)
-            .Where(x => x != "HEAD" && x != "origin/HEAD" && !x.EndsWith("/HEAD")).ToList();
-        return names.Count == 0 ? subject : $"{string.Join("  ", names)}   ▸   {subject}";
-    }
+    // Branch and tag names are badges before the message: green = checked out, blue = local branch, hollow = remote branch, amber = tag.
+    public static List<BranchBadge> Badges(string refs) =>
+        refs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => x != "HEAD" && x != "origin/HEAD" && !x.EndsWith("/HEAD"))
+            .Select(x => x.StartsWith("HEAD -> ") ? new BranchBadge(x["HEAD -> ".Length..], Color.FromRgb(0x3F, 0xB9, 0x50))
+                : x.StartsWith("tag: ") ? new BranchBadge("⚑ " + x["tag: ".Length..], Color.FromRgb(0xD2, 0x99, 0x22))
+                : x.StartsWith("origin/") ? new BranchBadge(x, Color.FromRgb(0x8B, 0x94, 0x9E), Outline: true)
+                : new BranchBadge(x, Color.FromRgb(0x58, 0xA6, 0xFF))).ToList();
 
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
     public static (BranchTree? tree, string info) Build(string dir, IReadOnlyList<(string Commit, string Text)>? markers = null)
@@ -29,11 +30,11 @@ public static class CommitGraph
         {
             var f = line.TrimEnd('\r').Split('\x1f');
             if (f.Length < 5) continue;
-            var label = Label(f[3], f[4]);
+            var label = f[4];
             if (markers != null && markers.Where(m => m.Commit != "" && f[0].StartsWith(m.Commit, StringComparison.OrdinalIgnoreCase)).Select(m => m.Text).Distinct().ToList() is { Count: > 0 } here)
                 label += "  ⇪ " + string.Join(", ", here);
             var time = DateTimeOffset.FromUnixTimeSeconds(long.Parse(f[2])).LocalDateTime;
-            var node = new BranchNode<string>(f[0], label, time);
+            var node = new BranchNode<string>(f[0], label, time) { Badges = Badges(f[3]) };
             var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (tree == null) { tree = new BranchTree(node); root = node; }
             else

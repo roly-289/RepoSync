@@ -87,7 +87,7 @@ such as `-beta` are kept. Tick **Add -local suffix** to pack local builds instea
 The **Details** pane lists the branches on GitHub (as last fetched) compared with the default branch: how many commits each has that the default
 lacks, how far behind it is, and its last commit. A branch that is not merged has a **Merge into master** button, which merges it with a merge
 commit and pushes (asking first; *Dry run* only says what it would do). The **Merge…** button still lets you type a branch name. In the commit
-graph the branch and tag names come first on each row (`[● master, origin/master]  message`, `●` marks the checked-out branch), so each name sits
+graph the branch and tag names come first on each row (coloured badges: green = checked out, blue = local branch, hollow = remote branch, amber = tag), so each name sits
 beside the commit its branch points to.
 
 ### Does a package match the code?
