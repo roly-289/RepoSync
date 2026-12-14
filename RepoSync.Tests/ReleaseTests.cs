@@ -320,8 +320,8 @@ public sealed class ReleaseTests : IDisposable
     }
 
     [Theory]
-    [InlineData("HEAD -> master, origin/master, origin/HEAD", "Fix", "[● master, origin/master]  Fix")]
-    [InlineData("tag: v1.2.0, feature", "Add", "[tag v1.2.0, feature]  Add")]
+    [InlineData("HEAD -> master, origin/master, origin/HEAD", "Fix", "◉ master  ◆ origin/master   ▸   Fix")]
+    [InlineData("tag: v1.2.0, feature", "Add", "⚑ v1.2.0  ◆ feature   ▸   Add")]
     [InlineData("", "Plain", "Plain")]
     public void Graph_labels_put_branch_and_tag_names_first(string refs, string subject, string expected) =>
         Assert.Equal(expected, CommitGraph.Label(refs, subject));
@@ -400,7 +400,7 @@ public sealed class TagGraphTests : IDisposable
         await vm.TagRepo(r);
 
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (DateTime.UtcNow < deadline && !(vm.GraphTree?.Nodes.Any(n => n.Label.Contains("tag v1.0.0")) ?? false)) await Task.Delay(100);
-        Assert.Contains(vm.GraphTree!.Nodes, n => n.Label.Contains("tag v1.0.0"));
+        while (DateTime.UtcNow < deadline && !(vm.GraphTree?.Nodes.Any(n => n.Label.Contains("⚑ v1.0.0")) ?? false)) await Task.Delay(100);
+        Assert.Contains(vm.GraphTree!.Nodes, n => n.Label.Contains("⚑ v1.0.0"));
     }
 }

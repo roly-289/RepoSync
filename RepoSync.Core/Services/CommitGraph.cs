@@ -5,13 +5,13 @@ namespace RepoSync;
 /// <summary>Builds the BranchKit commit tree shown beside the repo list.</summary>
 public static class CommitGraph
 {
-    // "[master, origin/master]  subject": the branch and tag names come first, so they sit right beside the branch's tip.
+    // "◉ master  ◆ origin/master  ▸  subject" (◆ branch, ◉ checked out, ⚑ tag): the branch and tag names come first, so they sit right beside the branch's tip.
     public static string Label(string refs, string subject)
     {
         var names = refs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(x => x.StartsWith("HEAD -> ") ? "● " + x["HEAD -> ".Length..] : x.StartsWith("tag: ") ? "tag " + x["tag: ".Length..] : x)
+            .Select(x => x.StartsWith("HEAD -> ") ? "◉ " + x["HEAD -> ".Length..] : x.StartsWith("tag: ") ? "⚑ " + x["tag: ".Length..] : "◆ " + x)
             .Where(x => x != "HEAD" && x != "origin/HEAD" && !x.EndsWith("/HEAD")).ToList();
-        return names.Count == 0 ? subject : $"[{string.Join(", ", names)}]  {subject}";
+        return names.Count == 0 ? subject : $"{string.Join("  ", names)}   ▸   {subject}";
     }
 
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
