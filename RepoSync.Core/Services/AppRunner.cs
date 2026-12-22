@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Text;
 
 namespace RepoSync;
 
@@ -57,23 +56,89 @@ public static class AppRunner
         Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
 
     /// <summary>
-    /// For an app replacing itself: a hidden helper waits for this process to exit, copies a fresh build over the old files (if
-    /// <paramref name="copyFrom"/> is given, then deletes it) and starts the exe again. The caller then quits.
+    /// For an app replacing itself. No scripts: the app starts a copy of itself that waits for this process to exit. With a staged build
+    /// (<paramref name="copyFrom"/>) the new build runs from the staging folder, copies itself over the old files and starts the real exe;
+    /// without one, a second instance of the same exe simply waits and then carries on as the app. The caller then quits.
     /// </summary>
     public static void RelaunchAfterExit(int pid, string exe, string? copyFrom)
     {
-        static string Q(string s) => "'" + s.Replace("'", "''") + "'";
         var dir = Path.GetDirectoryName(exe)!;
-        var script = new StringBuilder();
-        script.AppendLine($"try {{ Wait-Process -Id {pid} -Timeout 60 -ErrorAction SilentlyContinue }} catch {{}}");
-        if (copyFrom != null)
+        var helper = copyFrom == null ? exe : Path.Combine(copyFrom, Path.GetFileName(exe));
+        var args = copyFrom == null ? $"{AfterExit} {pid}" : $"{FinishUpgrade} {pid} \"{dir}\"";
+        Log($"starting {helper} {args}");
+        Process.Start(new ProcessStartInfo(helper, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(helper)! });
+    }
+
+    const string AfterExit = "--after-exit", FinishUpgrade = "--finish-upgrade";
+
+    static void Log(string text)
+    {
+        try
         {
-            script.AppendLine($"for ($i = 0; $i -lt 15; $i++) {{ try {{ Copy-Item -Path (Join-Path {Q(copyFrom)} '*') -Destination {Q(dir)} -Recurse -Force -ErrorAction Stop; break }} catch {{ Start-Sleep 1 }} }}");
-            script.AppendLine($"Remove-Item {Q(copyFrom)} -Recurse -Force -ErrorAction SilentlyContinue");
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RepoSync");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "upgrade.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {text}{Environment.NewLine}");
         }
-        script.AppendLine($"Start-Process -FilePath {Q(exe)} -WorkingDirectory {Q(dir)}");
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script.ToString()));
-        Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -WindowStyle Hidden -EncodedCommand {encoded}")
-        { UseShellExecute = false, CreateNoWindow = true });
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    static void WaitFor(int pid)
+    {
+        try { using var p = Process.GetProcessById(pid); p.WaitForExit(60000); }
+        catch (ArgumentException) { /* already gone */ }
+    }
+
+    /// <summary>
+    /// Call first thing at startup. Handles the two helper modes (waiting for the old instance, or finishing an upgrade by copying this
+    /// build over the old one and starting it): returns true when this process is only a helper and must exit without showing a window.
+    /// Also clears old staging folders. Problems go to %APPDATA%\RepoSync\upgrade.log.
+    /// </summary>
+    public static bool HandleStartup(string[] args)
+    {
+        try
+        {
+            if (args.Length >= 2 && args[0] == AfterExit && int.TryParse(args[1], out var waitPid))
+            {
+                WaitFor(waitPid);
+                Log("restart: old instance gone, carrying on");
+                return false;
+            }
+            if (args.Length >= 3 && args[0] == FinishUpgrade && int.TryParse(args[1], out var pid))
+            {
+                var target = args[2];
+                var me = Environment.ProcessPath!;
+                var from = AppContext.BaseDirectory;
+                WaitFor(pid);
+                Exception? last = null;
+                for (var i = 0; i < 20; i++)
+                {
+                    try { CopyAll(from, target); last = null; break; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { last = ex; Thread.Sleep(1000); }
+                }
+                if (last != null) Log("copy failed: " + last.Message); else Log($"copied {from} over {target}");
+                var exe = Path.Combine(target, Path.GetFileName(me));
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = target });
+                Log("started " + exe);
+                return true;
+            }
+        }
+        catch (Exception ex) { Log("helper failed: " + ex); return args.Length > 0 && args[0] == FinishUpgrade; }
+
+        // A normal start: remove staging folders left by earlier upgrades (the helper has long exited by the time this runs).
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(10000);
+            foreach (var d in Directory.EnumerateDirectories(Path.GetTempPath(), "RepoSync-upgrade-*"))
+                try { Directory.Delete(d, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        });
+        return false;
+    }
+
+    static void CopyAll(string from, string to)
+    {
+        foreach (var dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), overwrite: true);
     }
 }
