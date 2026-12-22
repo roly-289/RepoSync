@@ -800,6 +800,7 @@ public sealed class MainViewModel : ObservableObject
     {
         var dir = Path.Combine(Folder.Trim(), r.Name);
         r.SetSolutions(await Task.Run(() => SolutionFinder.Find(dir)));
+        r.Icon = await Task.Run(() => RepoIcon.Find(dir));
     }
 
     public void OpenSolution(string path, RepoItem r)
