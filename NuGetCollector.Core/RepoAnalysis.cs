@@ -18,8 +18,8 @@ public sealed record RepoAnalysis(
 public static partial class PackageCollector
 {
     /// <summary>
-    /// Explains how Pack sees a repo. Read-only and quick: it uses the same XML reader as the scan and never runs MSBuild, so a
-    /// project that needs MSBuild is "Unclear" (unless the scan found it to be a Pack candidate, which makes it a library).
+    /// Explains how Pack sees a repo. Read-only: it uses the quick XML reader, and asks MSBuild (read-only, four at a time) about
+    /// the projects it can't evaluate; one MSBuild can't read stays "Unclear".
     /// </summary>
     public static async Task<RepoAnalysis> AnalyseRepoAsync(
         string repoFolder, string feedFolder, IReadOnlyDictionary<string, NuGetVersion> feed,
@@ -62,6 +62,16 @@ public static partial class PackageCollector
             }
         }
 
+        // Projects the quick reader can't evaluate (imports, conditions) are asked of MSBuild, four at a time.
+        var gate = new SemaphoreSlim(4);
+        var unclear = Enumerable.Range(0, reports.Count).Where(i => reports[i].Kind == "Unclear").ToList();
+        await Task.WhenAll(unclear.Select(async i =>
+        {
+            await gate.WaitAsync();
+            try { reports[i] = await MsBuildReportAsync(reports[i], localSuffix); }
+            finally { gate.Release(); }
+        }));
+
         // Two projects that produce the same package: Pack refuses both rather than risk the wrong one.
         var duplicates = reports.Where(r => r.Kind == "Library" && r.Id != "")
             .GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).SelectMany(g => g).ToHashSet();
@@ -71,6 +81,34 @@ public static partial class PackageCollector
 
         var built = ReadAll(files.Packages.Where(f => !IsSymbolsPackage(f)), []).OrderBy(p => p.Id, StringComparer.OrdinalIgnoreCase).ToList();
         return new RepoAnalysis(reports, built, scan.Candidates, scan.Warnings);
+    }
+
+    // Asks MSBuild what the project is (it applies imports, conditions and Directory.Build.props). Falls back to the "Unclear" report on failure.
+    private static async Task<ProjectReport> MsBuildReportAsync(ProjectReport unclear, bool localSuffix)
+    {
+        try
+        {
+            var output = await RunDotNetAsync(unclear.Path, "msbuild", unclear.Path, "-nologo", "-p:Configuration=Release",
+                "-getProperty:PackageId", "-getProperty:PackageVersion", "-getProperty:IsPackable", "-getProperty:OutputType", "-getProperty:PackAsTool");
+            var start = output.IndexOf('{');
+            if (start < 0) return unclear with { Why = "MSBuild did not return the project's properties." };
+            using var json = JsonDocument.Parse(output[start..]);
+            var props = json.RootElement.GetProperty("Properties");
+            string V(string n) => props.TryGetProperty(n, out var e) ? e.GetString()?.Trim() ?? "" : "";
+
+            if (V("IsPackable").Equals("false", StringComparison.OrdinalIgnoreCase))
+                return unclear with { Kind = "Not packable", Why = ExplainNotPackable(unclear.Path) };
+            if (FastProjectReader.IsExecutable(V("OutputType")) && !V("PackAsTool").Equals("true", StringComparison.OrdinalIgnoreCase))
+                return unclear with { Kind = "Executable", Why = "Its OutputType is Exe or WinExe, so it is an application, not a library (MSBuild confirmed it)." };
+            if (V("PackageId").Length == 0 || !NuGetVersion.TryParse(V("PackageVersion"), out var version))
+                return unclear with { Why = "MSBuild gave no package ID or a version it could not read." };
+            return new(unclear.Path, "Library", V("PackageId"), version.ToNormalizedString(), PackVersion(version, localSuffix).ToNormalizedString(),
+                "A library (MSBuild confirmed it: the project uses imports or conditions).");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return unclear with { Why = "MSBuild could not read it: " + ex.Message.Split('\n')[0] };
+        }
     }
 
     /// <summary>Cleans and rebuilds a project in Release (<c>dotnet build --no-incremental</c>); throws with the first errors if it fails.</summary>
