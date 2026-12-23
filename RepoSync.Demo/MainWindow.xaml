@@ -64,6 +64,14 @@
       </Setter>
     </Style>
     <Style TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}"/>
+    <!-- Display only: a checkbox that shows a value but can't be clicked (the stock read-only column style does this; ours replaces it). -->
+    <Style x:Key="GridCheckReadOnly" TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="IsHitTestVisible" Value="False"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="ToolTip" Value="Whether the repo is private on GitHub. Shown only: change it on GitHub (Settings, Danger Zone)."/>
+    </Style>
     <Style x:Key="GridCheck" TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}">
       <Setter Property="HorizontalAlignment" Value="Center"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -156,7 +164,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private}" IsReadOnly="True" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
+        <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private, Mode=OneWay}" IsReadOnly="True" ElementStyle="{StaticResource GridCheckReadOnly}" EditingElementStyle="{StaticResource GridCheckReadOnly}"/>
         <DataGridTextColumn Header="Last updated" Binding="{Binding LastUpdatedText}" SortMemberPath="LastUpdated" IsReadOnly="True" Width="100">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock">
