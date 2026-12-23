@@ -51,8 +51,9 @@ public partial class MainWindow : Window, IViewServices
         ApplyPaneMode();
         FolderBox.LostFocus += (_, _) => _vm.FolderCommitted();
         FeedBox.LostFocus += (_, _) => _vm.FeedCommitted();
-        Loaded += (_, _) => _ = _vm.StartAsync();
-        Closing += (_, _) => _vm.Shutdown();
+        RestoreWindow();
+        Loaded += (_, _) => { _ = _vm.StartAsync(); if (_vm.Repos.FirstOrDefault(r => r.Name == _vm.LastRepo) is { } last) { Grid.SelectedItem = last; Grid.ScrollIntoView(last); } };
+        Closing += (_, _) => { SaveWindow(); _vm.Shutdown(); };
     }
 
     // Graph, Details or both in the side pane; Details is only analysed while it is showing.
@@ -89,6 +90,49 @@ public partial class MainWindow : Window, IViewServices
     }
 
     // Right-clicking a row selects it (unless it is already part of the selection), so the menu acts on what you clicked.
+    // Size, position and maximised state, and the selected repo, come back at the next start.
+    void RestoreWindow()
+    {
+        var p = _vm.WindowBounds.Split(',');
+        if (p.Length != 5 || !p.Take(4).All(x => double.TryParse(x, System.Globalization.CultureInfo.InvariantCulture, out _))) return;
+        double[] v = p.Take(4).Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        // Only if it still fits on a screen (a monitor may have been unplugged).
+        if (v[0] + v[2] < SystemParameters.VirtualScreenLeft + 50 || v[0] > SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 50
+            || v[1] < SystemParameters.VirtualScreenTop - 5 || v[1] > SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 50) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = v[0]; Top = v[1]; Width = v[2]; Height = v[3];
+        if (p[4] == "1") WindowState = WindowState.Maximized;
+    }
+
+    void SaveWindow()
+    {
+        var b = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        _vm.WindowBounds = string.Join(",", b.Left.ToString(c), b.Top.ToString(c), b.Width.ToString(c), b.Height.ToString(c), WindowState == WindowState.Maximized ? "1" : "0");
+        _vm.LastRepo = (Grid.SelectedItem as RepoItem)?.Name ?? _vm.LastRepo;
+    }
+
+    void Filter_Changed(object s, RoutedEventArgs e)
+    {
+        if (FilterBox == null || StateBox == null) return;
+        var text = FilterBox.Text; var state = (StateBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content as string ?? "All";
+        var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_vm.Repos);
+        view.Filter = o => o is RepoItem r && r.Matches(text, state == "All" ? "" : state);
+    }
+
+    // A terminal in the folder of each selected repo (Windows Terminal if it is installed, else a console).
+    void OpenTerminal_Click(object s, RoutedEventArgs e)
+    {
+        foreach (var r in _vm.SelectedRows)
+        {
+            var dir = _vm.RepoFolder(r);
+            if (!System.IO.Directory.Exists(dir)) continue;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("wt.exe", $"-d \"{dir}\"") { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception)
+            { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/k") { WorkingDirectory = dir, UseShellExecute = true }); }
+        }
+    }
+
     void Grid_RightClick(object s, System.Windows.Input.MouseButtonEventArgs e)
     {
         for (var d = e.OriginalSource as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))

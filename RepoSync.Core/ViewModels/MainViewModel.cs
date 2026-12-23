@@ -138,7 +138,7 @@ public sealed class MainViewModel : ObservableObject
     public RepoItem? SelectedRepo
     {
         get => _selected;
-        set { if (Set(ref _selected, value)) { _ = ShowGraphAsync(value); if (DetailsActive) _ = RefreshDetailsAsync(value); } }
+        set { if (Set(ref _selected, value)) { _graphMax = 300; Raise(nameof(GraphMax)); _ = ShowGraphAsync(value); if (DetailsActive) _ = RefreshDetailsAsync(value); } }
     }
 
     /// <summary>What the Details pane shows for <see cref="SelectedRepo"/>.</summary>
@@ -184,6 +184,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand BrowseTargetCommand { get; }
     public ICommand RemoveTargetCommand { get; }
     public ICommand RebuildProjectCommand { get; }
+    public ICommand BumpCommand { get; }
     public ICommand RestartProjectCommand { get; }
     public ICommand UpgradeProjectCommand { get; }
 
@@ -224,6 +225,7 @@ public sealed class MainViewModel : ObservableObject
         _folder = st.LocalFolder != "" ? st.LocalFolder
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
         _feedFolder = st.NuGetFeed;
+        WindowBounds = st.WindowBounds; LastRepo = st.LastRepo;
         _theme = AppThemeName(st.Theme);
         _includeNew = st.IncludeNewLibraries;
         _showGraph = st.ShowGraph;
@@ -255,6 +257,7 @@ public sealed class MainViewModel : ObservableObject
         }
 
         LoadCommand = Async(_ => LoadReposAsync(), _ => !Loading);
+        MoreGraphCommand = Sync(_ => { GraphMax += 300; _ = ShowGraphAsync(SelectedRepo); });
         BrowseFolderCommand = Sync(_ => BrowseFolder());
         BrowseFeedCommand = Sync(_ => BrowseFeed());
         SelectAllCommand = Sync(_ => { foreach (var r in Repos) r.IsSelected = true; });
@@ -274,6 +277,17 @@ public sealed class MainViewModel : ObservableObject
         AddFolderTargetCommand = Sync(_ => { if (_ui.PickFolder(null) is { } d) Targets.Add(new PublishTarget { Kind = PublishTarget.Folder, Path = d }); });
         BrowseTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t && _ui.PickFolder(t.Path) is { } d) t.Path = d; });
         RemoveTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t) Targets.Remove(t); });
+        BumpCommand = Sync(p =>
+        {
+            if (p is not PackageRow row || SelectedRepo is not { } repo || row.Project == "") return;
+            var dir = RepoFolder(repo);
+            string result;
+            try { result = VersionBump.Bump(Path.Combine(dir, row.Project), dir); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result = "Could not change it: " + ex.Message; }
+            Log(repo.Name, $"bump {row.Id}: {result}");
+            _ui.ShowMessage(result, "Bump version");
+            RefreshDetailsIfShown(repo);
+        });
         RebuildProjectCommand = Async(p => p is ProjectRow row ? RebuildProject(row) : Task.CompletedTask);
         RestartProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: false, build: false, startAlways: true) : Task.CompletedTask);
         UpgradeProjectCommand = Async(p => p is ProjectRow row ? UpgradeProject(row, pull: true, build: true, startAlways: false) : Task.CompletedTask);
@@ -290,6 +304,10 @@ public sealed class MainViewModel : ObservableObject
     public Task StartAsync() => ReloadFeed();
 
     /// <summary>Called when the window closes.</summary>
+    /// <summary>Set by the view on closing and read at the next start (see Settings).</summary>
+    public string WindowBounds { get; set; } = "";
+    public string LastRepo { get; set; } = "";
+
     public void Shutdown() => Save();
 
     // ---- Settings ------------------------------------------------------------------------------------------
@@ -311,7 +329,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
                 IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
-                Token = Token, Repos = Repos.ToList(),
+                Token = Token, Repos = Repos.ToList(), WindowBounds = WindowBounds, LastRepo = LastRepo,
             };
             _save(st);
             ShowSaved(st.LastSaved ?? DateTime.Now);
@@ -474,6 +492,10 @@ public sealed class MainViewModel : ObservableObject
     // ---- Commit graph --------------------------------------------------------------------------------------
 
     int _graphSeq;
+    int _graphMax = 300;
+    /// <summary>Commits the graph reads (newest first). "More" adds another 300.</summary>
+    public int GraphMax { get => _graphMax; private set { if (Set(ref _graphMax, value)) Raise(nameof(GraphMax)); } }
+    public ICommand? MoreGraphCommand { get; private set; }
 
     async Task ShowGraphAsync(RepoItem? r)
     {
@@ -489,7 +511,8 @@ public sealed class MainViewModel : ObservableObject
         GraphInfo = $"{r.Name}: loading…";
         var markers = r.History.Where(h => h.Commit != "").GroupBy(h => (h.Commit, h.Package, h.Version))
             .Select(g => (g.Key.Commit, $"{g.Key.Package} {g.Key.Version} → {string.Join(", ", g.Select(h => h.Target))}")).ToList();
-        var (tree, info) = await Task.Run(() => CommitGraph.Build(dir, markers));
+        var max = _graphMax;
+        var (tree, info) = await Task.Run(() => CommitGraph.Build(dir, markers, max));
         if (seq != _graphSeq) return; // selection changed meanwhile
         GraphTree = tree;
         GraphInfo = $"{r.Name}: {info}";
@@ -527,6 +550,12 @@ public sealed class MainViewModel : ObservableObject
 
     int _detailsSeq;
 
+    // Publish history as lines, newest first: "22 Dec 14:03  Lib 1.2.0 → GitHub, feed".
+    static void FillPublished(RepoDetails d, RepoItem r) => Replace(d.Published,
+        r.History.GroupBy(h => (h.Package, h.Version, h.When.Date, Minute: h.When.ToString("HH:mm")))
+            .OrderByDescending(g => g.Max(h => h.When)).Take(12)
+            .Select(g => $"{g.Key.Item3:d MMM} {g.Key.Minute}  {g.Key.Package} {g.Key.Version} → {string.Join(", ", g.Select(h => h.Target).Distinct())}").ToList());
+
     void RefreshDetailsIfShown(RepoItem r)
     {
         if (DetailsActive && ReferenceEquals(r, SelectedRepo)) _ = RefreshDetailsAsync(r);
@@ -545,6 +574,7 @@ public sealed class MainViewModel : ObservableObject
 
         var dir = RepoFolder(r);
         d.Header = r.Name;
+        FillPublished(d, r);
         d.Summary = $"{(r.Branch == "" ? "—" : r.Branch)} · {(r.RemoteState == "" ? "not checked" : r.RemoteState)} · {(r.LastUpdatedText == "" ? "never updated" : "updated " + r.LastUpdatedText)} · {(r.Private ? "private" : "public")}"
                     + (r.LastCommit == "" ? "" : "\n" + r.LastCommit);
         d.SummaryTip = string.Join("\n", new[]
@@ -954,6 +984,7 @@ public sealed class MainViewModel : ObservableObject
         if (!Directory.Exists(Path.Combine(dir, ".git"))) { r.SetPack(PackPhase.Unknown, null, "Not cloned"); return; }
 
         r.SetPack(PackPhase.Scanning);
+        _ = Task.Run(() => GitService.Run(dir, "status --porcelain")).ContinueWith(t => r.Dirty = t.Result.code == 0 && t.Result.output.Trim() != "");
         var includeNew = IncludeNew;
         var local = LocalSuffix;
         await _scanGate.WaitAsync();

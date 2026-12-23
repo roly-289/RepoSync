@@ -23,6 +23,8 @@ public class Settings
     public bool LocalSuffix { get; set; } // pack as x.y.z-local
     public bool GraphBottomWhenVertical { get; set; }
     public DateTime? LastSaved { get; set; }
+    public string WindowBounds { get; set; } = ""; // "left,top,width,height,maximised(0/1)"
+    public string LastRepo { get; set; } = "";
     public List<RepoItem> Repos { get; set; } = new();
     public string ProtectedToken { get; set; } = ""; // DPAPI-encrypted (current Windows user)
 

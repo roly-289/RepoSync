@@ -117,6 +117,7 @@
           <MenuItem Header="Tag the checked-out commit…" Command="{Binding TagSelectedCommand}"/>
           <MenuItem Header="Tag version changes now (auto-tag)" Command="{Binding AutoTagSelectedCommand}"/>
           <Separator/>
+          <MenuItem Header="Open in terminal" Click="OpenTerminal_Click"/>
           <MenuItem Header="Copy status details" Command="{Binding CopyDetailsCommand}"/>
         </ContextMenu>
       </DataGrid.ContextMenu>
@@ -130,7 +131,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Repo" Binding="{Binding Name}" IsReadOnly="True" Width="220"/>
+        <DataGridTextColumn Header="Repo" Binding="{Binding NameShown}" IsReadOnly="True" Width="220"/>
         <DataGridTextColumn Header="Branch" Binding="{Binding BranchShown}" IsReadOnly="True" Width="130"/>
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
         <DataGridTemplateColumn Header="" Width="80">
@@ -204,7 +205,10 @@
       </StackPanel>
       <Grid x:Name="GraphArea" Grid.Row="1">
         <DockPanel>
-          <TextBlock x:Name="GraphInfo" DockPanel.Dock="Top" Margin="6,6,0,4" Foreground="Gray" Text="{Binding GraphInfo}"/>
+          <DockPanel DockPanel.Dock="Top" LastChildFill="True" Margin="6,6,0,4">
+            <Button DockPanel.Dock="Right" Content="More" Style="{StaticResource RowButton}" Padding="8,0" Margin="6,0,0,0" Command="{Binding MoreGraphCommand}" ToolTip="Read 300 more commits"/>
+            <TextBlock x:Name="GraphInfo" Foreground="Gray" Text="{Binding GraphInfo}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
           <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <bk:BranchGraphView x:Name="Graph" RowHeight="24"/>
           </ScrollViewer>
@@ -268,6 +272,9 @@
                       <TextBlock Margin="0,0,10,0" ToolTip="{Binding FeedChip.Tip}"><Run Text="Feed " Foreground="Gray"/><Run Text="{Binding FeedChip.Glyph, Mode=OneWay}" Foreground="{Binding FeedChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
                       <TextBlock Margin="0,0,10,0" ToolTip="{Binding GitHubChip.Tip}"><Run Text="GitHub " Foreground="Gray"/><Run Text="{Binding GitHubChip.Glyph, Mode=OneWay}" Foreground="{Binding GitHubChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
                       <TextBlock Margin="0,0,10,0" ToolTip="{Binding CodeChip.Tip}"><Run Text="Code " Foreground="Gray"/><Run Text="{Binding CodeChip.Glyph, Mode=OneWay}" Foreground="{Binding CodeChip.Color, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                      <Button Content="+1" Style="{StaticResource RowButton}" Padding="6,0" Visibility="{Binding CanBump, Converter={StaticResource B2V}}"
+                              ToolTip="The code changed since this version was set: raise the patch number in the project (or Directory.Build.props)"
+                              Command="{Binding DataContext.BumpCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"/>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -302,6 +309,11 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
+            <TextBlock Margin="0,12,0,4"><Run Text="Published" FontWeight="SemiBold"/><Run Text="  ⓘ" Foreground="Gray" ToolTip="What Publish sent to which target, newest first"/></TextBlock>
+            <ItemsControl ItemsSource="{Binding Published}">
+              <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" Margin="0,0,0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <TextBlock Text="Notes" FontWeight="SemiBold" Margin="0,12,0,4"/>
             <ItemsControl ItemsSource="{Binding Notes}">
               <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,2"/></DataTemplate></ItemsControl.ItemTemplate>
@@ -319,6 +331,10 @@
       <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates: fetch the selected repos and show which are behind (nothing is changed)" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Command="{Binding CheckCommand}"/>
       <Button x:Name="UpdateBtn" Content="{DynamicResource TxtPull}" ToolTip="Update the selected repos: pull the latest and check out the latest branch" Padding="{DynamicResource TopPad}" Command="{Binding UpdateCommand}"/>
       <Button Content="Cancel" ToolTip="Stop the running publish or rebuild" Padding="12,2" Margin="6,0,0,0" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource B2V}}"/>
+      <TextBox x:Name="FilterBox" Width="130" Margin="16,0,6,0" VerticalContentAlignment="Center" ToolTip="Filter the table by repo name" TextChanged="Filter_Changed"/>
+      <ComboBox x:Name="StateBox" Width="120" SelectedIndex="0" ToolTip="Show only repos that are behind, ready to publish, not cloned or have uncommitted changes (✎)" SelectionChanged="Filter_Changed">
+        <ComboBoxItem Content="All"/><ComboBoxItem Content="Behind"/><ComboBoxItem Content="Ready to publish"/><ComboBoxItem Content="Not cloned"/><ComboBoxItem Content="Uncommitted"/>
+      </ComboBox>
       <TextBlock x:Name="CheckText" Text="{Binding CheckText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
       <TextBlock x:Name="SavedText" Text="{Binding SavedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>
     </WrapPanel>

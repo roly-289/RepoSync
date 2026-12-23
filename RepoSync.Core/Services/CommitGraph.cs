@@ -16,9 +16,9 @@ public static class CommitGraph
                 : new BranchBadge(x, Color.FromRgb(0x58, 0xA6, 0xFF))).ToList();
 
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
-    public static (BranchTree? tree, string info) Build(string dir, IReadOnlyList<(string Commit, string Text)>? markers = null)
+    public static (BranchTree? tree, string info) Build(string dir, IReadOnlyList<(string Commit, string Text)>? markers = null, int max = 300)
     {
-        const int Max = 300;
+        var Max = max;
         var (code, log) = GitService.Run(dir, $"log --all --topo-order --reverse -n {Max} --format=%H%x1f%P%x1f%ct%x1f%D%x1f%s");
         if (code != 0 || log == "") return (null, "no commits");
 

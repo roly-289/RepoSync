@@ -26,6 +26,26 @@ public class RepoItem : INotifyPropertyChanged
         1 => $"Open {Path.GetFileName(_solutions[0])}",
         _ => $"Open {Path.GetFileName(DefaultSolution())} (▾ for the other {_solutions.Count - 1})",
     };
+    bool _dirty;
+    /// <summary>The working tree has uncommitted changes (set by the scan).</summary>
+    [JsonIgnore] public bool Dirty { get => _dirty; set { if (_dirty != value) { _dirty = value; Raise(nameof(Dirty)); Raise(nameof(NameShown)); } } }
+    /// <summary>The name, with ✎ after it when the working tree has uncommitted changes.</summary>
+    [JsonIgnore] public string NameShown => Dirty ? Name + "  ✎" : Name;
+
+    /// <summary>The filter box and state list of the table: text in the name, and "" / Behind / Ready to publish / Not cloned / Uncommitted.</summary>
+    public bool Matches(string text, string state)
+    {
+        if (text.Trim() != "" && !Name.Contains(text.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+        return state switch
+        {
+            "Behind" => RemoteState.StartsWith("Behind", StringComparison.OrdinalIgnoreCase),
+            "Ready to publish" => PublishEnabled && Pack == PackPhase.Ready,
+            "Not cloned" => Pack == PackPhase.Unknown && _packNote.Contains("Not cloned", StringComparison.OrdinalIgnoreCase),
+            "Uncommitted" => Dirty,
+            _ => true,
+        };
+    }
+
     string? _icon;
     /// <summary>The repo's icon file (see <see cref="RepoIcon"/>), or null when it has none (null, not "", so the Image binding has nothing to convert).</summary>
     [JsonIgnore] public string? Icon { get => _icon; set { value = string.IsNullOrEmpty(value) ? null : value; if (_icon != value) { _icon = value; Raise(nameof(Icon)); Raise(nameof(HasIcon)); } } }

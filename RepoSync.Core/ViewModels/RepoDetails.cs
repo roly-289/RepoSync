@@ -75,6 +75,9 @@ public sealed class PackageRow : ObservableObject
     public StateChip GitHubChip => Place(_githubVersion, "GitHub Packages", _githubDone, _githubError, _githubCount > 1 ? $" ({_githubCount} versions)" : "");
 
     /// <summary>Whether the version still matches the code in git.</summary>
+    /// <summary>The code changed since this version was set: a version bump is the fix.</summary>
+    public bool CanBump => CodeChip.Glyph == "✎" && Project != "";
+
     public StateChip CodeChip => Source switch
     {
         "" => new("·", StateChip.Gray, "Code: not compared"),
@@ -183,6 +186,8 @@ public sealed class RepoDetails : ObservableObject
     bool _busy;
 
     public string Header { get => _header; set => Set(ref _header, value); }
+    /// <summary>What Publish sent where and when, newest first (one line each).</summary>
+    public ObservableCollection<string> Published { get; } = [];
     /// <summary>Branch, last commit, remote state, dates, folder… one per line.</summary>
     public string Summary { get => _summary; set => Set(ref _summary, value); }
     /// <summary>The less important facts (folder, solutions, last publish), shown as a tooltip.</summary>
@@ -205,5 +210,5 @@ public sealed class RepoDetails : ObservableObject
     public ObservableCollection<ProjectRow> Projects { get; } = new();
     public ObservableCollection<string> Notes { get; } = new();
 
-    public void Clear() { Branches.Clear(); Packages.Clear(); Projects.Clear(); Notes.Clear(); }
+    public void Clear() { Branches.Clear(); Packages.Clear(); Projects.Clear(); Notes.Clear(); Published.Clear(); }
 }
