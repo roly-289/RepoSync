@@ -7,13 +7,14 @@ namespace RepoSync;
 public static class CommitGraph
 {
     // Branch and tag names are badges before the message: green = checked out, blue = local branch, hollow = remote branch, amber = tag.
+    // Each badge's Tag says what it is, "local:master", "remote:master" or "tag:v1.2.0", for clicks.
     public static List<BranchBadge> Badges(string refs) =>
         refs.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(x => x != "HEAD" && x != "origin/HEAD" && !x.EndsWith("/HEAD"))
-            .Select(x => x.StartsWith("HEAD -> ") ? new BranchBadge(x["HEAD -> ".Length..], Color.FromRgb(0x3F, 0xB9, 0x50))
-                : x.StartsWith("tag: ") ? new BranchBadge("⚑ " + x["tag: ".Length..], Color.FromRgb(0xD2, 0x99, 0x22))
-                : x.StartsWith("origin/") ? new BranchBadge(x, Color.FromRgb(0x8B, 0x94, 0x9E), Outline: true)
-                : new BranchBadge(x, Color.FromRgb(0x58, 0xA6, 0xFF))).ToList();
+            .Select(x => x.StartsWith("HEAD -> ") ? new BranchBadge(x["HEAD -> ".Length..], Color.FromRgb(0x3F, 0xB9, 0x50), Tag: "local:" + x["HEAD -> ".Length..])
+                : x.StartsWith("tag: ") ? new BranchBadge("⚑ " + x["tag: ".Length..], Color.FromRgb(0xD2, 0x99, 0x22), Tag: "tag:" + x["tag: ".Length..])
+                : x.StartsWith("origin/") ? new BranchBadge(x, Color.FromRgb(0x8B, 0x94, 0x9E), Outline: true, Tag: "remote:" + x["origin/".Length..])
+                : new BranchBadge(x, Color.FromRgb(0x58, 0xA6, 0xFF), Tag: "local:" + x)).ToList();
 
     // Commit graph (first-parent tree, latest 300 commits across all refs). Current = HEAD.
     public static (BranchTree? tree, string info) Build(string dir, IReadOnlyList<(string Commit, string Text)>? markers = null, int max = 300)

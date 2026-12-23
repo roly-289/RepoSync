@@ -518,6 +518,28 @@ public sealed class MainViewModel : ObservableObject
         GraphInfo = $"{r.Name}: {info}";
     }
 
+    /// <summary>Checks out a branch or tag shown as a badge in the graph ("local:x", "remote:x" or "tag:x"); a tag leaves HEAD detached.</summary>
+    public async Task CheckoutRefAsync(RepoItem r, string badgeTag)
+    {
+        var colon = badgeTag.IndexOf(':');
+        var name = badgeTag[(colon + 1)..];
+        if (colon < 0 || !GitRelease.IsSafeName(name)) return;
+        var mine = Claim([r]);
+        if (mine.Count == 0) return;
+        try
+        {
+            var dir = RepoFolder(r);
+            var (code, output) = await Task.Run(() => GitService.Run(dir, $"checkout {name}"));
+            if (code != 0) { r.Status = "Checkout failed: " + output.Trim().Split('\n')[0]; return; }
+            var branch = (await Task.Run(() => GitService.Run(dir, "rev-parse --abbrev-ref HEAD"))).output.Trim();
+            r.Branch = branch == "HEAD" ? "(detached) " + name : branch;
+            r.Status = "OK — checked out " + name;
+            Log(r.Name, "checkout " + name);
+            Save();
+        }
+        finally { Release(mine); _ = ShowGraphAsync(r); _ = ScanRepo(r); RefreshDetailsIfShown(r); }
+    }
+
     // ---- Log and cancel ---------------------------------------------------------------------------------------
 
     readonly ActivityLog? _log;
@@ -616,7 +638,7 @@ public sealed class MainViewModel : ObservableObject
 
             var projects = analysis.Projects
                 .Select(p => new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r)).ToList();
-            notes.AddRange(analysis.Warnings);
+            notes.AddRange(analysis.Warnings.Select(w => w.Replace(dir + Path.DirectorySeparatorChar, "")));
 
             // One row per library package, plus any package built into bin that no library project explains.
             var rows = new List<PackageRow>();

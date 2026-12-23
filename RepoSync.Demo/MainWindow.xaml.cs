@@ -43,6 +43,7 @@ public partial class MainWindow : Window, IViewServices
             }
         };
 
+        Graph.BadgeClicked += Graph_BadgeClicked;
         Body.SizeChanged += (_, _) => UpdateTableCap();
         ApplyCompact(false);
         SizeChanged += (_, _) => { var tall = ActualHeight > ActualWidth; if (tall != _compact) ApplyCompact(tall); };
@@ -110,6 +111,20 @@ public partial class MainWindow : Window, IViewServices
         var c = System.Globalization.CultureInfo.InvariantCulture;
         _vm.WindowBounds = string.Join(",", b.Left.ToString(c), b.Top.ToString(c), b.Width.ToString(c), b.Height.ToString(c), WindowState == WindowState.Maximized ? "1" : "0");
         _vm.LastRepo = (Grid.SelectedItem as RepoItem)?.Name ?? _vm.LastRepo;
+    }
+
+    // Click a branch or tag badge in the graph: a small menu to check it out, merge it into the default branch, or copy its name.
+    void Graph_BadgeClicked(object? s, BranchKit.BranchBadgeClickedEventArgs e)
+    {
+        if (_vm.SelectedRepo is not { } repo || e.Badge.Tag is not string tag) return;
+        var name = tag[(tag.IndexOf(':') + 1)..];
+        var menu = new System.Windows.Controls.ContextMenu();
+        System.Windows.Controls.MenuItem Item(string text, Action act)
+        { var m = new System.Windows.Controls.MenuItem { Header = text }; m.Click += (_, _) => act(); return m; }
+        menu.Items.Add(Item($"Check out {name}", () => _ = _vm.CheckoutRefAsync(repo, tag)));
+        if (!tag.StartsWith("tag:")) menu.Items.Add(Item($"Merge {name} into the default branch…", () => _ = _vm.MergeRepo(repo, name)));
+        menu.Items.Add(Item("Copy name", () => ((IViewServices)this).CopyText(name)));
+        menu.PlacementTarget = Graph; menu.IsOpen = true;
     }
 
     void Filter_Changed(object s, RoutedEventArgs e)
