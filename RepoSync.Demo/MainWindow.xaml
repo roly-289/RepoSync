@@ -123,7 +123,11 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTextColumn Header="Repo" Binding="{Binding NameShown}" IsReadOnly="True" Width="220"/>
+        <DataGridTemplateColumn Header="Repo" SortMemberPath="Name" IsReadOnly="True" Width="220">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate><TextBlock Text="{Binding NameShown}" ToolTip="{Binding NameTip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTextColumn Header="Branch" Binding="{Binding BranchShown}" IsReadOnly="True" Width="130"/>
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
         <DataGridTemplateColumn Header="" Width="80">

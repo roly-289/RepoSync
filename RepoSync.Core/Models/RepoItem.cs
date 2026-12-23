@@ -28,9 +28,12 @@ public class RepoItem : INotifyPropertyChanged
     };
     bool _dirty;
     /// <summary>The working tree has uncommitted changes (set by the scan).</summary>
-    [JsonIgnore] public bool Dirty { get => _dirty; set { if (_dirty != value) { _dirty = value; Raise(nameof(Dirty)); Raise(nameof(NameShown)); } } }
+    [JsonIgnore] public bool Dirty { get => _dirty; set { if (_dirty != value) { _dirty = value; Raise(nameof(Dirty)); Raise(nameof(NameShown)); Raise(nameof(NameTip)); } } }
     /// <summary>The name, with ✎ after it when the working tree has uncommitted changes.</summary>
     [JsonIgnore] public string NameShown => Dirty ? Name + "  ✎" : Name;
+
+    /// <summary>The tooltip of the ✎ after the name; null (no tooltip) when there is none.</summary>
+    [JsonIgnore] public string? NameTip => Dirty ? "✎ Uncommitted changes: files in this repo's folder are modified, added or deleted since the last commit." : null;
 
     /// <summary>The filter box and state list of the table: text in the name, and "" / Behind / Ready to publish / Not cloned / Uncommitted.</summary>
     public bool Matches(string text, string state)
