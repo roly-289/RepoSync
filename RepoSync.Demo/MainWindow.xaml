@@ -101,7 +101,7 @@
     <Grid Grid.Row="2" x:Name="Body">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
-    <DataGrid x:Name="Grid" RowHeight="38" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+    <DataGrid x:Name="Grid" RowHeight="38" GridLinesVisibility="Horizontal" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
       <DataGrid.ContextMenu>
         <ContextMenu>
           <MenuItem Header="Check selected repos against the remote" Command="{Binding CheckSelectedCommand}"/>
