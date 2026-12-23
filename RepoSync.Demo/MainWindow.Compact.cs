@@ -42,6 +42,7 @@ public partial class MainWindow
         foreach (var r in _vm.Repos) r.RefreshText();
 
         foreach (var (key, wide, narrow) in Texts) Resources[key] = on ? narrow : wide;
+        Resources["RepoNameSize"] = on ? 12.0 : 15.0;
         Resources["TopPad"] = on ? new Thickness(6, 2, 6, 2) : new Thickness(12, 2, 12, 2);
         Resources["BtnPad"] = on ? new Thickness(1, 0, 1, 0) : new Thickness(8, 0, 8, 0);
 
