@@ -36,6 +36,38 @@
     <sys:String x:Key="TxtTargets">Also publish to:</sys:String>
     <sys:String x:Key="TxtGitHubTarget">GitHub Packages</sys:String>
     <sys:String x:Key="TxtIncludeNew">Include libraries not yet in feed</sys:String>
+    <!-- Check boxes drawn from the theme brushes (the stock ones show a white box on the dark grid). -->
+    <Style x:Key="ThemedCheck" TargetType="CheckBox">
+      <Setter Property="Foreground" Value="{DynamicResource GridForeground}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent" SnapsToDevicePixels="True">
+              <Border x:Name="Box" Width="16" Height="16" CornerRadius="3" BorderThickness="1.5" VerticalAlignment="Center"
+                      Background="{DynamicResource RowButtonBackground}" BorderBrush="{DynamicResource RowButtonBorder}">
+                <Path x:Name="Tick" Data="M3,8 L6.5,11.5 L13,4.5" Stroke="{DynamicResource RowButtonForeground}" StrokeThickness="2"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+              </Border>
+              <ContentPresenter x:Name="Text" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="HasContent" Value="False"><Setter TargetName="Text" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource RowSelectedBackground}"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource RowButtonHoverBorder}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}"/>
+    <Style x:Key="GridCheck" TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
     <Thickness x:Key="BtnPad">8,0,8,0</Thickness>
     <!-- Message cells are read-only text boxes so the text can be selected and copied. Rows keep one height, so the
@@ -81,7 +113,7 @@
         </ContextMenu>
       </DataGrid.ContextMenu>
       <DataGrid.Columns>
-        <DataGridCheckBoxColumn Header="Select" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
+        <DataGridCheckBoxColumn Header="Select" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
         <DataGridTemplateColumn Header="" IsReadOnly="True" Width="38" CanUserResize="False">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
@@ -124,7 +156,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private}" IsReadOnly="True"/>
+        <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private}" IsReadOnly="True" ElementStyle="{StaticResource GridCheck}" EditingElementStyle="{StaticResource GridCheck}"/>
         <DataGridTextColumn Header="Last updated" Binding="{Binding LastUpdatedText}" SortMemberPath="LastUpdated" IsReadOnly="True" Width="100">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock">
