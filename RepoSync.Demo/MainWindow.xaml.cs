@@ -129,7 +129,7 @@ public partial class MainWindow : Window, IViewServices
 
     void Filter_Changed(object s, RoutedEventArgs e)
     {
-        if (FilterBox == null || StateBox == null) return;
+        if (_vm == null || FilterBox == null || StateBox == null) return; // the ComboBox raises this while the window is still being built
         var text = FilterBox.Text; var state = (StateBox.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content as string ?? "All";
         var view = System.Windows.Data.CollectionViewSource.GetDefaultView(_vm.Repos);
         view.Filter = o => o is RepoItem r && r.Matches(text, state == "All" ? "" : state);
