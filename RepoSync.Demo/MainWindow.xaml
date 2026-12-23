@@ -82,17 +82,15 @@
       </DataGrid.ContextMenu>
       <DataGrid.Columns>
         <DataGridCheckBoxColumn Header="Select" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
-        <DataGridTemplateColumn Header="Repo" IsReadOnly="True" Width="250">
+        <DataGridTemplateColumn Header="" IsReadOnly="True" Width="38" CanUserResize="False">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Image Source="{Binding Icon, Mode=OneWay}" Width="22" Height="22" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"
-                       Visibility="{Binding HasIcon, Converter={StaticResource B2V}}"/>
-                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-              </StackPanel>
+              <Image Source="{Binding Icon, Mode=OneWay}" Width="22" Height="22" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"
+                     Visibility="{Binding HasIcon, Converter={StaticResource B2V}}"/>
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
+        <DataGridTextColumn Header="Repo" Binding="{Binding Name}" IsReadOnly="True" Width="220"/>
         <DataGridTextColumn Header="Branch" Binding="{Binding BranchShown}" IsReadOnly="True" Width="130"/>
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
         <DataGridTemplateColumn Header="" Width="80">

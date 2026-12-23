@@ -10,16 +10,16 @@ public partial class MainWindow
     bool _compact;
     DataGridLength[]? _wideCols;
 
-    // Column order in MainWindow.xaml: Select, Repo, Branch, Last commit, Update, Open, Publish, Private, Last updated, Status, Message.
+    // Column order in MainWindow.xaml: Select, Icon, Repo, Branch, Last commit, Update, Open, Publish, Private, Last updated, Status, Message.
     static readonly (string Full, string Symbol)[] Heads =
     [
-        ("Select", "☑"), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""),
+        ("Select", "☑"), ("", ""), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""),
         ("Private", "🔒"), ("Last updated", "🕒"), ("Status", "✔"), ("Message", "✉"),
     ];
 
     static readonly DataGridLength[] NarrowCols =
     [
-        new(30), new(88), new(72), new(130), new(32), new(58), new(40), new(28), new(60), new(30),
+        new(30), new(30), new(88), new(72), new(130), new(32), new(58), new(40), new(28), new(60), new(30),
         new(1, DataGridLengthUnitType.Star),
     ];
 
@@ -63,7 +63,7 @@ public partial class MainWindow
                 : full;
             if (col is DataGridTemplateColumn mc && i == Heads.Length - 1)
                 mc.CellTemplate = (DataTemplate)FindResource(on ? "MsgNarrow" : "MsgWide");
-            if (col is DataGridTextColumn tc && i != 8)
+            if (col is DataGridTextColumn tc && i != 9)
             {
                 if (on) tc.ElementStyle = (Style)FindResource("WrapText");
                 else tc.ClearValue(DataGridTextColumn.ElementStyleProperty);
