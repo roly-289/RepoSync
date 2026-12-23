@@ -69,7 +69,7 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <sys:Double x:Key="RepoNameSize">15</sys:Double>
-    <Thickness x:Key="BtnGap">8,2,8,2</Thickness><Thickness x:Key="BtnGapL">8,2,0,2</Thickness><Thickness x:Key="BtnGapR">2,2,8,2</Thickness>
+    <Thickness x:Key="BtnGap">8,6,8,6</Thickness><Thickness x:Key="BtnGapL">8,6,0,6</Thickness><Thickness x:Key="BtnGapR">2,6,8,6</Thickness>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
     <Thickness x:Key="BtnPad">8,0,8,0</Thickness>
     <!-- Message cells are read-only text boxes so the text can be selected and copied. Rows keep one height, so the

@@ -19,6 +19,7 @@ public partial class MainWindow
         // Grid, selected-row and row-button brushes (DynamicResources; the defaults come from GridTheme.xaml).
         ThemePalette.Apply(Resources, dark);
         // Every other row is a little lighter (darker in the light theme), so a row's buttons are easy to match to its name.
+        Resources["RowHoverBackground"] = new SolidColorBrush(dark ? Color.FromRgb(0x38, 0x45, 0x52) : Color.FromRgb(0xD9, 0xE6, 0xF5));
         Resources["RowAlternateBackground"] = new SolidColorBrush(dark ? Color.FromRgb(0x2B, 0x30, 0x35) : Color.FromRgb(0xEE, 0xF1, 0xF5));
     }
 
@@ -29,6 +30,9 @@ public partial class MainWindow
         Grid.AlternationCount = 2;
         var alternate = new System.Windows.Trigger { Property = System.Windows.Controls.ItemsControl.AlternationIndexProperty, Value = 1 };
         alternate.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Control.BackgroundProperty, new System.Windows.DynamicResourceExtension("RowAlternateBackground")));
+        var hover = new System.Windows.Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hover.Setters.Add(new System.Windows.Setter(System.Windows.Controls.Control.BackgroundProperty, new System.Windows.DynamicResourceExtension("RowHoverBackground")));
+        Grid.RowStyle.Triggers.Insert(0, hover);
         Grid.RowStyle.Triggers.Insert(0, alternate); // before the selected-row trigger, so a selected row keeps its own colour
         var tinted = GridTheme.CreateCellStyle(Grid, style =>
         {
