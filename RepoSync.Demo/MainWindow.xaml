@@ -82,6 +82,9 @@
       <TextBox Text="{Binding Message, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Padding="0"
                Foreground="{DynamicResource GridForeground}" TextWrapping="Wrap" MaxHeight="42" VerticalAlignment="Center" ToolTip="{Binding Message}"/>
     </DataTemplate>
+    <Style x:Key="CenterText" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
     <Style x:Key="WrapText" TargetType="TextBlock">
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
@@ -174,6 +177,7 @@
         <DataGridTextColumn Header="Last updated" Binding="{Binding LastUpdatedText}" SortMemberPath="LastUpdated" IsReadOnly="True" Width="100">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock">
+              <Setter Property="VerticalAlignment" Value="Center"/>
               <Setter Property="ToolTip" Value="{Binding LastUpdated, StringFormat=dddd dd MMM yyyy HH:mm}"/>
             </Style>
           </DataGridTextColumn.ElementStyle>
@@ -181,7 +185,7 @@
         <DataGridTemplateColumn Header="Status" SortMemberPath="StatusIcon" Width="60">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <TextBlock Text="{Binding StatusIcon}" ToolTip="{Binding Detail}" HorizontalAlignment="Center"
+              <TextBlock Text="{Binding StatusIcon}" ToolTip="{Binding Detail}" HorizontalAlignment="Center" VerticalAlignment="Center"
                          FontFamily="Segoe UI Symbol" FontSize="15" FontWeight="Bold" Background="Transparent">
                 <TextBlock.Style>
                   <Style TargetType="TextBlock">

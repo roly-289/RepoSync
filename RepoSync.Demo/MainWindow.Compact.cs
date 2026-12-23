@@ -70,7 +70,7 @@ public partial class MainWindow
             if (col is DataGridTextColumn tc && i != 9)
             {
                 if (on) tc.ElementStyle = (Style)FindResource("WrapText");
-                else tc.ClearValue(DataGridTextColumn.ElementStyleProperty);
+                else tc.ElementStyle = (Style)FindResource("CenterText");
             }
         }
 
