@@ -161,7 +161,7 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="Private" SortMemberPath="Private" IsReadOnly="True">
+        <DataGridTemplateColumn Header="Accessibility" SortMemberPath="Private" IsReadOnly="True">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <TextBlock Text="🔒" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.75"

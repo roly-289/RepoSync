@@ -14,7 +14,7 @@ public partial class MainWindow
     static readonly (string Full, string Symbol)[] Heads =
     [
         ("Select", "☑"), ("", ""), ("Repo", "▤"), ("Branch", "⑂"), ("Last commit", "✎"), ("", ""), ("", ""), ("", ""),
-        ("Private", "🔒"), ("Last updated", "🕒"), ("Status", "✔"), ("Message", "✉"),
+        ("Accessibility", "🔒"), ("Last updated", "🕒"), ("Status", "✔"), ("Message", "✉"),
     ];
 
     static readonly DataGridLength[] NarrowCols =
