@@ -220,7 +220,7 @@
       <Grid x:Name="DetailsArea" Grid.Row="2">
         <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Details}">
           <StackPanel Margin="8">
-            <TextBlock Text="{Binding Header}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Header}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding Summary}" ToolTip="{Binding SummaryTip}" Margin="0,4,0,8" Foreground="Gray" TextWrapping="Wrap"/>
             <WrapPanel Margin="0,0,0,8">
             <Button Content="Update" Style="{StaticResource RowButton}" Padding="8,2" Margin="0,0,4,4" ToolTip="Pull latest and check out the latest branch" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedRepo, RelativeSource={RelativeSource AncestorType=Window}}"/>
