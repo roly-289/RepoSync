@@ -64,14 +64,6 @@
       </Setter>
     </Style>
     <Style TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}"/>
-    <!-- Display only: a checkbox that shows a value but can't be clicked (the stock read-only column style does this; ours replaces it). -->
-    <Style x:Key="GridCheckReadOnly" TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}">
-      <Setter Property="HorizontalAlignment" Value="Center"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="IsHitTestVisible" Value="False"/>
-      <Setter Property="Focusable" Value="False"/>
-      <Setter Property="ToolTip" Value="Whether the repo is private on GitHub. Shown only: change it on GitHub (Settings, Danger Zone)."/>
-    </Style>
     <Style x:Key="GridCheck" TargetType="CheckBox" BasedOn="{StaticResource ThemedCheck}">
       <Setter Property="HorizontalAlignment" Value="Center"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
@@ -165,7 +157,14 @@
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridCheckBoxColumn Header="Private" Binding="{Binding Private, Mode=OneWay}" IsReadOnly="True" ElementStyle="{StaticResource GridCheckReadOnly}" EditingElementStyle="{StaticResource GridCheckReadOnly}"/>
+        <DataGridTemplateColumn Header="Private" SortMemberPath="Private" IsReadOnly="True">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <TextBlock Text="🔒" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.75"
+                         Visibility="{Binding Private, Converter={StaticResource B2V}}" ToolTip="Private on GitHub (shown only: change it on GitHub, Settings, Danger Zone)"/>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTextColumn Header="Last updated" Binding="{Binding LastUpdatedText}" SortMemberPath="LastUpdated" IsReadOnly="True" Width="100">
           <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock">
