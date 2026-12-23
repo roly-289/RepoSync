@@ -69,6 +69,7 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
     <sys:Double x:Key="RepoNameSize">15</sys:Double>
+    <Thickness x:Key="BtnGap">8,2,8,2</Thickness><Thickness x:Key="BtnGapL">8,2,0,2</Thickness><Thickness x:Key="BtnGapR">2,2,8,2</Thickness>
     <Thickness x:Key="TopPad">12,2,12,2</Thickness>
     <Thickness x:Key="BtnPad">8,0,8,0</Thickness>
     <!-- Message cells are read-only text boxes so the text can be selected and copied. Rows keep one height, so the
@@ -131,30 +132,30 @@
         </DataGridTemplateColumn>
         <DataGridTextColumn Header="Branch" Binding="{Binding BranchShown}" IsReadOnly="True" Width="130"/>
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
-        <DataGridTemplateColumn Header="" Width="80">
+        <DataGridTemplateColumn Header="" Width="96">
           <DataGridTemplateColumn.CellTemplate>
-            <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtUpdate}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource BtnPad}" Margin="2" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate>
+            <DataTemplate><Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtUpdate}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource BtnPad}" Margin="{DynamicResource BtnGap}" Command="{Binding DataContext.UpdateRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/></DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="" Width="90">
+        <DataGridTemplateColumn Header="" Width="108">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <!-- split button: Open runs the default solution; the arrow (several solutions only) lists them all -->
               <StackPanel Orientation="Horizontal">
                 <Button Style="{StaticResource RowButton}" Content="{DynamicResource TxtOpen}" IsEnabled="{Binding OpenEnabled}" ToolTip="{Binding OpenTip}"
-                        Padding="{DynamicResource BtnPad}" Margin="2,2,0,2" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
-                <Button Style="{StaticResource RowButton}" Content="▾" Padding="4,0" Margin="0,2,2,2" ToolTip="Choose a solution"
+                        Padding="{DynamicResource BtnPad}" Margin="{DynamicResource BtnGapL}" Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
+                <Button Style="{StaticResource RowButton}" Content="▾" Padding="4,0" Margin="{DynamicResource BtnGapR}" ToolTip="Choose a solution"
                         Visibility="{Binding HasManySolutions, Converter={StaticResource B2V}}" Click="RowOpenMenu_Click"/>
               </StackPanel>
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
-        <DataGridTemplateColumn Header="" Width="100">
+        <DataGridTemplateColumn Header="" Width="116">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
               <Grid>
                 <Button Style="{StaticResource RowButton}" Content="{Binding PackText}" IsEnabled="{Binding PublishEnabled}" ToolTip="{Binding PackTip}"
-                        Padding="{DynamicResource BtnPad}" Margin="2" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
+                        Padding="{DynamicResource BtnPad}" Margin="{DynamicResource BtnGap}" Command="{Binding DataContext.PublishRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"/>
                 <!-- loading sign while scanning or publishing -->
                 <ProgressBar IsIndeterminate="True" Height="3" MaxWidth="80" VerticalAlignment="Bottom" Margin="6,0,6,4"
                              IsHitTestVisible="False" Visibility="{Binding Shipping, Converter={StaticResource B2V}}"/>
