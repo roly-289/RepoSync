@@ -49,7 +49,7 @@ public partial class MainWindow
         if (on) { Grid.FontSize = 10; GraphInfo.FontSize = 10; Graph.FontSize = 10; }
         else { Grid.ClearValue(Control.FontSizeProperty); GraphInfo.ClearValue(TextBlock.FontSizeProperty); Graph.ClearValue(Control.FontSizeProperty); }
         Graph.RowHeight = on ? 18 : 24;
-        Grid.RowHeight = on ? 44 : 28; // uniform rows: room for three wrapped lines in vertical mode
+        Grid.RowHeight = on ? 48 : 38; // uniform rows: room for three wrapped lines in vertical mode
 
         // Column widths, symbol headers (the full name is the tooltip) and wrapping text.
         _wideCols ??= Grid.Columns.Select(c => c.Width).ToArray();

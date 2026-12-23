@@ -26,6 +26,10 @@ public class RepoItem : INotifyPropertyChanged
         1 => $"Open {Path.GetFileName(_solutions[0])}",
         _ => $"Open {Path.GetFileName(DefaultSolution())} (▾ for the other {_solutions.Count - 1})",
     };
+    string? _icon;
+    /// <summary>The repo's icon file (see <see cref="RepoIcon"/>), or null when it has none (null, not "", so the Image binding has nothing to convert).</summary>
+    [JsonIgnore] public string? Icon { get => _icon; set { value = string.IsNullOrEmpty(value) ? null : value; if (_icon != value) { _icon = value; Raise(nameof(Icon)); Raise(nameof(HasIcon)); } } }
+    [JsonIgnore] public bool HasIcon => _icon != null;
     public void SetSolutions(IReadOnlyList<string> solutions)
     {
         _solutions = solutions;

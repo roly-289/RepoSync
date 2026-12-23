@@ -72,7 +72,7 @@
     <Grid Grid.Row="2" x:Name="Body">
     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/><RowDefinition Height="0"/></Grid.RowDefinitions>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="5"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
-    <DataGrid x:Name="Grid" RowHeight="28" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
+    <DataGrid x:Name="Grid" RowHeight="38" ItemsSource="{Binding Repos}" SelectionChanged="Grid_SelectionChanged" PreviewMouseRightButtonDown="Grid_RightClick" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
       <DataGrid.ContextMenu>
         <ContextMenu>
           <MenuItem Header="Check selected repos against the remote" Command="{Binding CheckSelectedCommand}"/>
@@ -87,7 +87,17 @@
       </DataGrid.ContextMenu>
       <DataGrid.Columns>
         <DataGridCheckBoxColumn Header="Select" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"/>
-        <DataGridTextColumn Header="Repo" Binding="{Binding Name}" IsReadOnly="True" Width="250"/>
+        <DataGridTemplateColumn Header="Repo" IsReadOnly="True" Width="250">
+          <DataGridTemplateColumn.CellTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="{Binding Icon, Mode=OneWay}" Width="22" Height="22" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality"
+                       Visibility="{Binding HasIcon, Converter={StaticResource B2V}}"/>
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DataTemplate>
+          </DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
         <DataGridTextColumn Header="Branch" Binding="{Binding BranchShown}" IsReadOnly="True" Width="130"/>
         <DataGridTextColumn Header="Last commit" Binding="{Binding CommitShown}" IsReadOnly="True" Width="250"/>
         <DataGridTemplateColumn Header="" Width="80">
