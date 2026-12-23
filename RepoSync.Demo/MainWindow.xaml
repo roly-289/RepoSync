@@ -18,8 +18,8 @@
     <sys:String x:Key="TxtPublish">Publish</sys:String>
     <sys:String x:Key="TxtSelectAll">Select all</sys:String>
     <sys:String x:Key="TxtSelectNone">Select none</sys:String>
-    <sys:String x:Key="TxtCheck">Check for updates</sys:String>
-    <sys:String x:Key="TxtPull">Pull latest &amp; checkout latest branch</sys:String>
+    <sys:String x:Key="TxtCheck">Check</sys:String>
+    <sys:String x:Key="TxtPull">Update</sys:String>
     <sys:String x:Key="TxtLoad">Load repos</sys:String>
     <sys:String x:Key="TxtBrowse">Browse…</sys:String>
     <sys:String x:Key="TxtProfile">GitHub profile:</sys:String>
@@ -276,8 +276,8 @@
       <Button x:Name="LoadBtn" Content="{DynamicResource TxtLoad}" ToolTip="Load the repos of the profile (set it, the token and the folders in Settings)" Padding="{DynamicResource TopPad}" Margin="0,0,12,0" Command="{Binding LoadCommand}"/>
       <Button Content="{DynamicResource TxtSelectAll}" ToolTip="Select all" Padding="{DynamicResource TopPad}" Command="{Binding SelectAllCommand}"/>
       <Button Content="{DynamicResource TxtSelectNone}" ToolTip="Select none" Padding="{DynamicResource TopPad}" Margin="6,0" Command="{Binding SelectNoneCommand}"/>
-      <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Command="{Binding CheckCommand}"/>
-      <Button x:Name="UpdateBtn" Content="{DynamicResource TxtPull}" ToolTip="Pull latest &amp; checkout latest branch" Padding="{DynamicResource TopPad}" Command="{Binding UpdateCommand}"/>
+      <Button x:Name="CheckBtn" Content="{DynamicResource TxtCheck}" ToolTip="Check for updates: fetch the selected repos and show which are behind (nothing is changed)" Padding="{DynamicResource TopPad}" Margin="0,0,6,0" Command="{Binding CheckCommand}"/>
+      <Button x:Name="UpdateBtn" Content="{DynamicResource TxtPull}" ToolTip="Update the selected repos: pull the latest and check out the latest branch" Padding="{DynamicResource TopPad}" Command="{Binding UpdateCommand}"/>
       <Button Content="Cancel" ToolTip="Stop the running publish or rebuild" Padding="12,2" Margin="6,0,0,0" Command="{Binding CancelCommand}" Visibility="{Binding CanCancel, Converter={StaticResource B2V}}"/>
       <TextBlock x:Name="CheckText" Text="{Binding CheckText}" Margin="16,0,0,0" VerticalAlignment="Center"/>
       <TextBlock x:Name="SavedText" Text="{Binding SavedText}" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="Gray"/>

@@ -28,7 +28,7 @@ public partial class MainWindow
     [
         ("TxtUpdate", "Update", "⇩"), ("TxtOpen", "Open", "↗"), ("TxtPublish", "Publish", "⇪"),
         ("TxtSelectAll", "Select all", "☑"), ("TxtSelectNone", "Select none", "☐"),
-        ("TxtCheck", "Check for updates", "⟳"), ("TxtPull", "Pull latest & checkout latest branch", "⇩ Pull"),
+        ("TxtCheck", "Check", "⟳"), ("TxtPull", "Update", "⇩ Pull"),
         ("TxtLoad", "Load repos", "☁"), ("TxtBrowse", "Browse…", "…"),
         ("TxtProfile", "GitHub profile:", "👤"), ("TxtToken", "Token (optional):", "🔑"), ("TxtTheme", "Theme:", "◐"),
         ("TxtFolder", "Local folder:", "📁"), ("TxtFeed", "NuGet feed:", "📦"), ("TxtTargets", "Also publish to:", "⇪"), ("TxtGitHubTarget", "GitHub Packages", "GH"), ("TxtDryRun", "Dry run", "◌"), ("TxtAutoTag", "Auto-tag", "🏷"), ("TxtLocal", "Add -local suffix", "-L"), ("TxtShowGraph", "Show side pane", "◨"), ("TxtGraphBottom", "Pane at bottom when vertical", "⤓"), ("TxtRowButtons", "Row buttons", "▦"),
