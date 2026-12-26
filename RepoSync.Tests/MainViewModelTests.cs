@@ -20,7 +20,8 @@ sealed class FakeServices : IViewServices
     public string? Prompt(string question, string initial) { Asked.Add(question + " [" + initial + "]"); return Answers.Count > 0 ? Answers.Dequeue() : initial; }
     public bool Confirm(string question, string title) { Asked.Add(question); return Agree; }
     public Queue<int> Choices { get; } = new();   // what Choose returns, in order (default: the last option, "leave it")
-    public int Choose(string title, string message, string[] options) { Asked.Add(message); return Choices.Count > 0 ? Choices.Dequeue() : options.Length - 1; }
+    public bool Remember { get; set; }
+    public int Choose(string title, string message, string[] options, out bool remember) { Asked.Add(message); remember = Remember; return Choices.Count > 0 ? Choices.Dequeue() : options.Length - 1; }
     public int Quits;
     public void Quit() => Quits++;
     public void OpenPath(string path) => Opened.Add(path);

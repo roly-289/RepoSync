@@ -198,7 +198,7 @@ public partial class MainWindow : Window, IViewServices
     void IViewServices.CopyText(string text) => Clipboard.SetText(text);
 
     // A small dialog with one button per option (shown in a themed window).
-    int IViewServices.Choose(string title, string message, string[] options)
+    int IViewServices.Choose(string title, string message, string[] options, out bool remember)
     {
         var picked = -1;
         var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
@@ -208,6 +208,8 @@ public partial class MainWindow : Window, IViewServices
             Title = title, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight,
             ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = panel,
         };
+        var again = new System.Windows.Controls.CheckBox { Content = "Remember this choice (changes the Update settings)", Margin = new Thickness(0, 0, 0, 8) };
+        panel.Children.Add(again);
         dlg.SetResourceReference(BackgroundProperty, "GridBackground");
         dlg.SetResourceReference(ForegroundProperty, "GridForeground");
         for (var i = 0; i < options.Length; i++)
@@ -219,6 +221,7 @@ public partial class MainWindow : Window, IViewServices
             panel.Children.Add(b);
         }
         dlg.ShowDialog();
+        remember = again.IsChecked == true && picked >= 0;
         return picked;
     }
 

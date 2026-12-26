@@ -16,8 +16,8 @@ public interface IViewServices
     /// <summary>True if the user agreed.</summary>
     bool Confirm(string question, string title);
 
-    /// <summary>The index of the option the user picked (shown as buttons), or -1 if they closed the dialog.</summary>
-    int Choose(string title, string message, string[] options);
+    /// <summary>The index of the option the user picked (shown as buttons), or -1 if they closed the dialog. <paramref name="remember"/>: they ticked "remember this choice" (turn it into a setting).</summary>
+    int Choose(string title, string message, string[] options, out bool remember);
 
     /// <summary>Opens a file in the app registered for it. May throw.</summary>
     void OpenPath(string path);

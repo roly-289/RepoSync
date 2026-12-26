@@ -44,7 +44,27 @@ public sealed class MainViewModel : ObservableObject
     public string UpdateLocalMode { get => _updLocal; set { if (Set(ref _updLocal, value)) Save(); } }
     /// <summary>Update, bringing in new commits: "FastForward", "Rebase" or "Merge".</summary>
     public string UpdatePullMode { get => _updPull; set { if (Set(ref _updPull, value)) Save(); } }
-    UpdateOptions UpdateSettings => new(Enum.Parse<UpdateBranch>(_updBranch), Enum.Parse<UpdateLocal>(_updLocal), Enum.Parse<UpdatePull>(_updPull));
+    string _updClash = "Keep";
+    /// <summary>When stashed changes clash with the new work: "Keep" them in the stash, or "Apply" them and leave the conflicts to resolve.</summary>
+    public string UpdateClashMode { get => _updClash; set { if (Set(ref _updClash, value)) Save(); } }
+    UpdateOptions UpdateSettings => new(Enum.Parse<UpdateBranch>(_updBranch), Enum.Parse<UpdateLocal>(_updLocal), Enum.Parse<UpdatePull>(_updPull)) { KeepConflicts = _updClash == "Apply" };
+
+    // "Remember this choice": turns what the user picked in the Update dialog into the matching setting.
+    void RememberChoice(SyncProblem problem, int pick)
+    {
+        switch (problem, pick)
+        {
+            case (SyncProblem.LocalChanges, 0): UpdateLocalMode = "Stash"; UpdateClashMode = "Keep"; break;
+            case (SyncProblem.LocalChanges, 1): UpdateLocalMode = "Stash"; UpdateClashMode = "Apply"; break;
+            case (SyncProblem.LocalChanges, 2): UpdateLocalMode = "Skip"; break;
+            case (SyncProblem.StashClash, 0): UpdateClashMode = "Keep"; break;
+            case (SyncProblem.StashClash, 1): UpdateClashMode = "Apply"; break;
+            case (SyncProblem.Diverged, 0): UpdatePullMode = "Rebase"; break;
+            case (SyncProblem.Diverged, 1): UpdatePullMode = "Merge"; break;
+            case (SyncProblem.Diverged, 2): UpdatePullMode = "FastForward"; break;
+        }
+        Log("Update", $"setting changed from the dialog: local changes {UpdateLocalMode}, on clash {UpdateClashMode}, new commits {UpdatePullMode}");
+    }
 
     public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
     /// <summary>Show the Update / Pack / Open / Publish buttons on every row (the Details pane has them too).</summary>
@@ -243,6 +263,7 @@ public sealed class MainViewModel : ObservableObject
         _updBranch = Enum.TryParse<UpdateBranch>(st.UpdateBranch, out var ub) ? ub.ToString() : "Latest";
         _updLocal = Enum.TryParse<UpdateLocal>(st.UpdateLocal, out var ul) ? ul.ToString() : "Stash";
         _updPull = Enum.TryParse<UpdatePull>(st.UpdatePull, out var up) ? up.ToString() : "FastForward";
+        _updClash = st.UpdateClash == "Apply" ? "Apply" : "Keep";
         _rowButtons = st.RowButtons;
         _feedEnabled = st.FeedEnabled;
         LoadTargets(st);
@@ -340,7 +361,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, UpdateBranch = _updBranch, UpdateLocal = _updLocal, UpdatePull = _updPull, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, UpdateBranch = _updBranch, UpdateLocal = _updLocal, UpdatePull = _updPull, UpdateClash = _updClash, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(), WindowBounds = WindowBounds, LastRepo = LastRepo,
             };
             _save(st);
@@ -474,7 +495,8 @@ public sealed class MainViewModel : ObservableObject
                     while (res.Problem != SyncProblem.None)
                     {
                         var choices = GitService.Choices(res.Problem);
-                        var pick = _ui.Choose(r.Name + ": Update needs a decision", res.Status + "\n\nWhat should Update do?", choices);
+                        var pick = _ui.Choose(r.Name + ": Update needs a decision", res.Status + "\n\nWhat should Update do?", choices, out var remember);
+                        if (remember && pick >= 0) { RememberChoice(res.Problem, pick); opts = UpdateSettings; }
                         if (pick < 0 || pick >= choices.Length - 1 && res.Problem != SyncProblem.StashClash) break;
                         if (res.Problem == SyncProblem.StashClash && pick == 0) break;
                         var (problem, p) = (res.Problem, pick);

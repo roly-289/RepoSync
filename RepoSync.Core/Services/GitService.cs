@@ -15,6 +15,7 @@ public sealed record UpdateOptions(UpdateBranch Branch = UpdateBranch.Latest, Up
 {
     /// <summary>When stashed changes clash with the new work, apply them anyway and leave the conflicts for the user to resolve.</summary>
     public bool KeepConflicts { get; init; }
+    // Setting: "Apply" turns KeepConflicts on for every update.
 }
 
 /// <summary>Why an update stopped and needs the user to choose.</summary>

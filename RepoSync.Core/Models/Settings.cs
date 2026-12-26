@@ -23,6 +23,7 @@ public class Settings
     public string UpdateBranch { get; set; } = "Latest";   // Latest | Current
     public string UpdateLocal { get; set; } = "Stash";     // Stash | Skip | Try
     public string UpdatePull { get; set; } = "FastForward"; // FastForward | Rebase | Merge
+    public string UpdateClash { get; set; } = "Keep";       // Keep | Apply
     public bool LocalSuffix { get; set; } // pack as x.y.z-local
     public bool GraphBottomWhenVertical { get; set; }
     public DateTime? LastSaved { get; set; }

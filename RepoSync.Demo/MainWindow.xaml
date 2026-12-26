@@ -414,6 +414,12 @@
         </ComboBox>
       </StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+        <TextBlock Text="On a clash" Width="110" VerticalAlignment="Center" ToolTip="When your stashed changes can't be re-applied on top of the new work. Keep: they stay in the stash and the files are left clean. Apply: they are applied anyway and the conflicts are left in the files for you to resolve."/>
+        <ComboBox Width="190" SelectedValue="{Binding UpdateClashMode}" SelectedValuePath="Tag">
+          <ComboBoxItem Content="Keep mine in the stash" Tag="Keep"/><ComboBoxItem Content="Apply, I'll resolve" Tag="Apply"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
         <TextBlock Text="New commits" Width="110" VerticalAlignment="Center" ToolTip="Fast-forward only: stop if your commits and the new ones diverge. Rebase: replay your commits on top. Merge: merge the new work in. A rebase or merge that conflicts is aborted and nothing changes."/>
         <ComboBox Width="190" SelectedValue="{Binding UpdatePullMode}" SelectedValuePath="Tag">
           <ComboBoxItem Content="Fast-forward only" Tag="FastForward"/><ComboBoxItem Content="Rebase" Tag="Rebase"/><ComboBoxItem Content="Merge" Tag="Merge"/>
