@@ -197,6 +197,31 @@ public partial class MainWindow : Window, IViewServices
 
     void IViewServices.CopyText(string text) => Clipboard.SetText(text);
 
+    // A small dialog with one button per option (shown in a themed window).
+    int IViewServices.Choose(string title, string message, string[] options)
+    {
+        var picked = -1;
+        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(16) };
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Margin = new Thickness(0, 0, 0, 12) });
+        var dlg = new Window
+        {
+            Title = title, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Content = panel,
+        };
+        dlg.SetResourceReference(BackgroundProperty, "GridBackground");
+        dlg.SetResourceReference(ForegroundProperty, "GridForeground");
+        for (var i = 0; i < options.Length; i++)
+        {
+            var index = i;
+            var b = new System.Windows.Controls.Button { Content = options[i], Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(12, 6, 12, 6), HorizontalContentAlignment = HorizontalAlignment.Left };
+            if (TryFindResource("RowButton") is Style rb) b.Style = rb;
+            b.Click += (_, _) => { picked = index; dlg.Close(); };
+            panel.Children.Add(b);
+        }
+        dlg.ShowDialog();
+        return picked;
+    }
+
     bool IViewServices.Confirm(string question, string title) =>
         MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 

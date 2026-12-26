@@ -467,7 +467,21 @@ public sealed class MainViewModel : ObservableObject
                 r.Outcome = "";
                 r.Status = "Working…";
                 var opts = UpdateSettings;
-                try { r.Status = await Task.Run(() => GitService.Sync(root, r, opts)); }
+                try
+                {
+                    var res = await Task.Run(() => GitService.SyncDetailed(root, r, opts));
+                    // When Update can't finish by itself, the user chooses what to do (until it is settled or they leave it).
+                    while (res.Problem != SyncProblem.None)
+                    {
+                        var choices = GitService.Choices(res.Problem);
+                        var pick = _ui.Choose(r.Name + ": Update needs a decision", res.Status + "\n\nWhat should Update do?", choices);
+                        if (pick < 0 || pick >= choices.Length - 1 && res.Problem != SyncProblem.StashClash) break;
+                        if (res.Problem == SyncProblem.StashClash && pick == 0) break;
+                        var (problem, p) = (res.Problem, pick);
+                        res = await Task.Run(() => GitService.Resolve(root, r, problem, p, opts));
+                    }
+                    r.Status = res.Status;
+                }
                 catch (Exception ex) { r.Status = "Error: " + ex.Message; }
                 if (r.Status.StartsWith("OK")) r.LastUpdated = DateTime.Now; // only successful syncs
                 try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); } // refresh Remote column

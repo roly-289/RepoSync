@@ -16,6 +16,9 @@ public interface IViewServices
     /// <summary>True if the user agreed.</summary>
     bool Confirm(string question, string title);
 
+    /// <summary>The index of the option the user picked (shown as buttons), or -1 if they closed the dialog.</summary>
+    int Choose(string title, string message, string[] options);
+
     /// <summary>Opens a file in the app registered for it. May throw.</summary>
     void OpenPath(string path);
     /// <summary>Closes the application (used when RepoSync upgrades itself).</summary>
