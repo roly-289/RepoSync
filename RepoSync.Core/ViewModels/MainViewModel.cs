@@ -37,6 +37,15 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>After an update or a merge, tag any commit where the project version changed (see <see cref="GitRelease.AutoTag"/>).</summary>
     public bool AutoTag { get => _autoTag; set { if (Set(ref _autoTag, value)) Save(); } }
     /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
+    string _updBranch = "Latest", _updLocal = "Stash", _updPull = "FastForward";
+    /// <summary>Update: "Latest" (the most recently updated remote branch) or "Current" (stay on the checked-out branch).</summary>
+    public string UpdateBranchMode { get => _updBranch; set { if (Set(ref _updBranch, value)) Save(); } }
+    /// <summary>Update, with uncommitted changes: "Stash" (set aside and put back), "Skip" (leave the repo alone) or "Try" (just attempt it).</summary>
+    public string UpdateLocalMode { get => _updLocal; set { if (Set(ref _updLocal, value)) Save(); } }
+    /// <summary>Update, bringing in new commits: "FastForward", "Rebase" or "Merge".</summary>
+    public string UpdatePullMode { get => _updPull; set { if (Set(ref _updPull, value)) Save(); } }
+    UpdateOptions UpdateSettings => new(Enum.Parse<UpdateBranch>(_updBranch), Enum.Parse<UpdateLocal>(_updLocal), Enum.Parse<UpdatePull>(_updPull));
+
     public bool LocalSuffix { get => _localSuffix; set { if (Set(ref _localSuffix, value)) { Save(); ScanAll(); } } }
     /// <summary>Show the Update / Pack / Open / Publish buttons on every row (the Details pane has them too).</summary>
     /// <summary>Where Publish brings packages up to date (the feed folder is always one): GitHub Packages and any number of folders.</summary>
@@ -231,6 +240,9 @@ public sealed class MainViewModel : ObservableObject
         _showGraph = st.ShowGraph;
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
+        _updBranch = Enum.TryParse<UpdateBranch>(st.UpdateBranch, out var ub) ? ub.ToString() : "Latest";
+        _updLocal = Enum.TryParse<UpdateLocal>(st.UpdateLocal, out var ul) ? ul.ToString() : "Stash";
+        _updPull = Enum.TryParse<UpdatePull>(st.UpdatePull, out var up) ? up.ToString() : "FastForward";
         _rowButtons = st.RowButtons;
         _feedEnabled = st.FeedEnabled;
         LoadTargets(st);
@@ -328,7 +340,7 @@ public sealed class MainViewModel : ObservableObject
             var st = new Settings
             {
                 Profile = Profile.Trim(), LocalFolder = Folder.Trim(), NuGetFeed = FeedFolder.Trim(), Theme = Theme,
-                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
+                IncludeNewLibraries = IncludeNew, ShowGraph = ShowGraph, AutoTag = AutoTag, LocalSuffix = LocalSuffix, UpdateBranch = _updBranch, UpdateLocal = _updLocal, UpdatePull = _updPull, RowButtons = RowButtons, FeedEnabled = FeedEnabled, Targets = Targets.Select(t => new PublishTarget { Kind = t.Kind, Path = t.Path.Trim(), Enabled = t.Enabled }).ToList(), PublishToGitHub = PublishToGitHub, ExtraFolders = "", PaneMode = PaneMode, GraphBottomWhenVertical = GraphBottom,
                 Token = Token, Repos = Repos.ToList(), WindowBounds = WindowBounds, LastRepo = LastRepo,
             };
             _save(st);
@@ -454,7 +466,8 @@ public sealed class MainViewModel : ObservableObject
                 r.Hold = true; // keep showing the old text until we animate the swap
                 r.Outcome = "";
                 r.Status = "Working…";
-                try { r.Status = await Task.Run(() => GitService.Sync(root, r)); }
+                var opts = UpdateSettings;
+                try { r.Status = await Task.Run(() => GitService.Sync(root, r, opts)); }
                 catch (Exception ex) { r.Status = "Error: " + ex.Message; }
                 if (r.Status.StartsWith("OK")) r.LastUpdated = DateTime.Now; // only successful syncs
                 try { r.RemoteState = await Task.Run(() => GitService.CheckRemote(root, r)); } // refresh Remote column

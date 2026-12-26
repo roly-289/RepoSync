@@ -20,6 +20,9 @@ public class Settings
     public bool PublishToGitHub { get; set; } = true;        // before Targets existed: read only to migrate
     public string ExtraFolders { get; set; } = "";           // before Targets existed: ";"-separated folders, read only to migrate
     public bool RowButtons { get; set; } = true; // Update / Pack / Open / Publish on every row
+    public string UpdateBranch { get; set; } = "Latest";   // Latest | Current
+    public string UpdateLocal { get; set; } = "Stash";     // Stash | Skip | Try
+    public string UpdatePull { get; set; } = "FastForward"; // FastForward | Rebase | Merge
     public bool LocalSuffix { get; set; } // pack as x.y.z-local
     public bool GraphBottomWhenVertical { get; set; }
     public DateTime? LastSaved { get; set; }

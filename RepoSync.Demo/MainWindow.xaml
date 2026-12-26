@@ -400,6 +400,25 @@
         <TextBlock Text="Theme" VerticalAlignment="Center"/>
         <ComboBox x:Name="ThemeBox" Grid.Column="1" Width="120" SelectedItem="{Binding Theme}"/></Grid>
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Publish only lists what it would do" Margin="0,0,0,6"/>
+      <TextBlock Text="Update" FontWeight="SemiBold" Margin="0,10,0,4" ToolTip="What the Update button does when there is new work or you have changed files"/>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+        <TextBlock Text="Branch" Width="110" VerticalAlignment="Center" ToolTip="Latest: switch to the remote branch with the newest commit, so a feature put on another branch is picked up. Current: stay on the checked-out branch and only bring it up to date (a newer branch is just mentioned)."/>
+        <ComboBox Width="190" SelectedValue="{Binding UpdateBranchMode}" SelectedValuePath="Tag">
+          <ComboBoxItem Content="Switch to latest" Tag="Latest"/><ComboBoxItem Content="Stay on current" Tag="Current"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+        <TextBlock Text="Local changes" Width="110" VerticalAlignment="Center" ToolTip="Stash: set uncommitted changes aside (new files too), update, then put them back; if they clash with the new work they stay in the stash and the tree is left clean. Skip: don't touch a repo with changes. Try: just attempt it (fails when they clash)."/>
+        <ComboBox Width="190" SelectedValue="{Binding UpdateLocalMode}" SelectedValuePath="Tag">
+          <ComboBoxItem Content="Stash and re-apply" Tag="Stash"/><ComboBoxItem Content="Skip the repo" Tag="Skip"/><ComboBoxItem Content="Just try" Tag="Try"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+        <TextBlock Text="New commits" Width="110" VerticalAlignment="Center" ToolTip="Fast-forward only: stop if your commits and the new ones diverge. Rebase: replay your commits on top. Merge: merge the new work in. A rebase or merge that conflicts is aborted and nothing changes."/>
+        <ComboBox Width="190" SelectedValue="{Binding UpdatePullMode}" SelectedValuePath="Tag">
+          <ComboBoxItem Content="Fast-forward only" Tag="FastForward"/><ComboBoxItem Content="Rebase" Tag="Rebase"/><ComboBoxItem Content="Merge" Tag="Merge"/>
+        </ComboBox>
+      </StackPanel>
       <CheckBox x:Name="LocalBox" IsChecked="{Binding LocalSuffix}" Content="Add -local suffix" ToolTip="Pack as local builds (x.y.z-local). Off (default): a -local label is dropped, so the package is the release x.y.z" Margin="0,0,0,6"/>
       <CheckBox x:Name="AutoTagBox" IsChecked="{Binding AutoTag}" Content="Auto-tag" ToolTip="After an update or merge, tag any commit where the project version changed, as v&lt;version&gt;, and push the tag" Margin="0,0,0,6"/>
       <CheckBox x:Name="IncludeNewBox" IsChecked="{Binding IncludeNew}" Content="Include libraries not yet in feed" ToolTip="Count libraries that have never been packed into the feed in the Publish (n) badge" Margin="0,0,0,6"/>
