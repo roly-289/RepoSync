@@ -5,7 +5,7 @@ using System.Text;
 namespace RepoSync;
 
 /// <summary>Which branch Update ends on.</summary>
-public enum UpdateBranch { Latest, Current }
+public enum UpdateBranch { Latest, Unmerged, Current, Trunk }
 /// <summary>What Update does when the working tree has uncommitted changes.</summary>
 public enum UpdateLocal { Stash, Skip, Try }
 /// <summary>How Update brings in new commits.</summary>
@@ -110,7 +110,7 @@ public static class GitService
         var branch = o.Branch == UpdateBranch.Current && current != "HEAD" && hasUpstream ? current : latest[0];
         var note = o.Branch == UpdateBranch.Current && branch == current && latest[0] != current ? $" (newer branch: {latest[0]})" : "";
         // A repo with a workflow contract says where Update ends up, whatever the setting.
-        var contract = WorkflowContract.Resolve(dir, o.Branch == UpdateBranch.Current).Contract;
+        var contract = WorkflowContract.Resolve(dir).Contract;
         {
             branch = contract.Target(dir);
             note = branch == contract.Trunk ? " (contract: trunk)" : $" (contract: newest unmerged branch, trunk is {contract.Trunk})";

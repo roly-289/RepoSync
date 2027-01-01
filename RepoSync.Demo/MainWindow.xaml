@@ -403,9 +403,9 @@
       <CheckBox x:Name="DryRunBox" IsChecked="{Binding DryRun}" Content="{DynamicResource TxtDryRun}" ToolTip="Dry run: Update only checks, Publish only lists what it would do" Margin="0,0,0,6"/>
       <TextBlock Text="Update" FontWeight="SemiBold" Margin="0,10,0,4" ToolTip="What the Update button does when there is new work or you have changed files"/>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-        <TextBlock Text="Branch" Width="110" VerticalAlignment="Center" ToolTip="Latest: switch to the remote branch with the newest commit, so a feature put on another branch is picked up. Current: stay on the checked-out branch and only bring it up to date (a newer branch is just mentioned)."/>
+        <TextBlock Text="Branch" Width="110" VerticalAlignment="Center" ToolTip="Which branch Update ends on in repos that have no workflow contract file (a file in the repo decides for its own repo). Newest by date: the branch with the most recent commit. Newest unmerged: the newest branch not yet merged into the trunk, else the trunk. Stay on current: only bring the checked-out branch up to date. Trunk: always the trunk."/>
         <ComboBox Width="190" SelectedValue="{Binding UpdateBranchMode}" SelectedValuePath="Tag">
-          <ComboBoxItem Content="Switch to latest" Tag="Latest"/><ComboBoxItem Content="Stay on current" Tag="Current"/>
+          <ComboBoxItem Content="Newest by date" Tag="Latest"/><ComboBoxItem Content="Newest unmerged" Tag="Unmerged"/><ComboBoxItem Content="Stay on current" Tag="Current"/><ComboBoxItem Content="Trunk" Tag="Trunk"/>
         </ComboBox>
       </StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,6">

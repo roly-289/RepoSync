@@ -38,8 +38,9 @@ public sealed class MainViewModel : ObservableObject
     public bool AutoTag { get => _autoTag; set { if (Set(ref _autoTag, value)) Save(); } }
     /// <summary>Pack as local builds (x.y.z-local). Off: a -local label is dropped, so the package is the release x.y.z.</summary>
     string _updBranch = "Latest", _updLocal = "Stash", _updPull = "FastForward";
-    /// <summary>Update: "Latest" (the most recently updated remote branch) or "Current" (stay on the checked-out branch).</summary>
-    public string UpdateBranchMode { get => _updBranch; set { if (Set(ref _updBranch, value)) Save(); } }
+    /// <summary>Update, for repos without a contract file: "Latest" (newest commit by date), "Unmerged" (newest branch not merged into the trunk), "Current" or "Trunk". A contract file decides for its own repo.</summary>
+    public string UpdateBranchMode { get => _updBranch; set { if (Set(ref _updBranch, value)) { WorkflowContract.DefaultFollow = FollowOf(value); Save(); } } }
+    static string FollowOf(string mode) => mode switch { "Unmerged" => "latest-feature", "Current" => "current", "Trunk" => "trunk", _ => "latest" };
     /// <summary>Update, with uncommitted changes: "Stash" (set aside and put back), "Skip" (leave the repo alone) or "Try" (just attempt it).</summary>
     public string UpdateLocalMode { get => _updLocal; set { if (Set(ref _updLocal, value)) Save(); } }
     /// <summary>Update, bringing in new commits: "FastForward", "Rebase" or "Merge".</summary>
@@ -263,6 +264,7 @@ public sealed class MainViewModel : ObservableObject
         _autoTag = st.AutoTag;
         _localSuffix = st.LocalSuffix;
         _updBranch = Enum.TryParse<UpdateBranch>(st.UpdateBranch, out var ub) ? ub.ToString() : "Latest";
+        WorkflowContract.DefaultFollow = FollowOf(_updBranch);
         _updLocal = Enum.TryParse<UpdateLocal>(st.UpdateLocal, out var ul) ? ul.ToString() : "Stash";
         _updPull = Enum.TryParse<UpdatePull>(st.UpdatePull, out var up) ? up.ToString() : "FastForward";
         _updClash = st.UpdateClash == "Apply" ? "Apply" : "Keep";
@@ -705,12 +707,12 @@ public sealed class MainViewModel : ObservableObject
                 .Select(p => new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r)).ToList();
             var wfNotes = await Task.Run(() =>
             {
-                var (contract, origin) = WorkflowContract.Resolve(dir, UpdateBranchMode == "Current");
+                var (contract, origin) = WorkflowContract.Resolve(dir);
                 var list = new List<string>
                 {
                     origin == WorkflowContract.Origin.File
-                        ? $"Workflow contract in the repo: trunk {contract.Trunk}, a branch per feature, Update follows {(contract.Follow == "trunk" ? "the trunk" : contract.Follow == "current" ? "the current branch" : "the newest unmerged branch")}."
-                        : $"Workflow contract kept by RepoSync (the repo has no file): trunk {contract.Trunk}. Right-click the repo, Create workflow contract, to write it into the repo for everyone.",
+                        ? $"Workflow contract in the repo: trunk {contract.Trunk}, a branch per feature, Update follows {(contract.Follow == "trunk" ? "the trunk" : contract.Follow == "current" ? "the current branch" : contract.Follow == "latest" ? "the newest branch by date" : "the newest unmerged branch")}."
+                        : $"Workflow contract kept by RepoSync (the repo has no file): trunk {contract.Trunk}; Update follows {(contract.Follow == "trunk" ? "the trunk" : contract.Follow == "current" ? "the current branch" : contract.Follow == "latest" ? "the newest branch by date" : "the newest unmerged branch")} (Settings, Update, Branch). Right-click the repo, Create workflow contract, to write it into the repo for everyone.",
                 };
                 list.AddRange(contract.Check(dir).Select(i => "⚠ " + i));
                 return list;
