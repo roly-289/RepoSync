@@ -214,6 +214,7 @@ public sealed class MainViewModel : ObservableObject
     public ICommand RemoveTargetCommand { get; }
     public ICommand RebuildProjectCommand { get; }
     public ICommand BumpCommand { get; }
+    public ICommand CreateContractCommand { get; }
     public ICommand RestartProjectCommand { get; }
     public ICommand UpgradeProjectCommand { get; }
 
@@ -310,6 +311,20 @@ public sealed class MainViewModel : ObservableObject
         AddFolderTargetCommand = Sync(_ => { if (_ui.PickFolder(null) is { } d) Targets.Add(new PublishTarget { Kind = PublishTarget.Folder, Path = d }); });
         BrowseTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t && _ui.PickFolder(t.Path) is { } d) t.Path = d; });
         RemoveTargetCommand = Sync(p => { if (p is PublishTarget { IsFolder: true } t) Targets.Remove(t); });
+        CreateContractCommand = Sync(_ =>
+        {
+            var lines = new List<string>();
+            foreach (var r in SelectedRows)
+            {
+                var dir = RepoFolder(r);
+                if (!Directory.Exists(Path.Combine(dir, ".git"))) { lines.Add($"{r.Name}: not cloned"); continue; }
+                var written = WorkflowContract.Create(dir);
+                Log(r.Name, "workflow contract: " + (written.Count == 0 ? "already there" : string.Join(", ", written)));
+                lines.Add($"{r.Name}: " + (written.Count == 0 ? "already has a contract" : "wrote " + string.Join(", ", written) + " (commit them)"));
+            }
+            if (lines.Count > 0) _ui.ShowMessage(string.Join("\n", lines), "Workflow contract");
+            if (SelectedRepo is { } shown) RefreshDetailsIfShown(shown);
+        });
         BumpCommand = Sync(p =>
         {
             if (p is not PackageRow row || SelectedRepo is not { } repo || row.Project == "") return;
@@ -687,6 +702,19 @@ public sealed class MainViewModel : ObservableObject
 
             var projects = analysis.Projects
                 .Select(p => new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r)).ToList();
+            var wfNotes = await Task.Run(() =>
+            {
+                var wf = WorkflowContract.Find(dir);
+                var list = new List<string>
+                {
+                    wf is { } w
+                        ? $"Workflow contract ({Path.GetRelativePath(dir, w.Folder)}): trunk {w.Contract.Trunk}, a branch per feature, Update follows {(w.Contract.Follow == "trunk" ? "the trunk" : "the newest unmerged branch")}."
+                        : "No workflow contract: right-click the repo, Create workflow contract.",
+                };
+                if (wf is { } w2) list.AddRange(w2.Contract.Check(dir).Select(i => "⚠ " + i));
+                return list;
+            });
+            notes.AddRange(wfNotes);
             notes.AddRange(analysis.Warnings.Select(w => w.Replace(dir + Path.DirectorySeparatorChar, "")));
 
             // One row per library package, plus any package built into bin that no library project explains.

@@ -114,6 +114,7 @@
           <MenuItem Header="Tag the checked-out commit…" Command="{Binding TagSelectedCommand}"/>
           <MenuItem Header="Tag version changes now (auto-tag)" Command="{Binding AutoTagSelectedCommand}"/>
           <Separator/>
+          <MenuItem Header="Create workflow contract" ToolTip="Write reposync.workflow.json and WORKFLOW.md (branch per feature, one trunk) into the solution folder of the selected repos, for you to commit. Update then follows it." Command="{Binding CreateContractCommand}"/>
           <MenuItem Header="Open in terminal" Click="OpenTerminal_Click"/>
           <MenuItem Header="Copy status details" Command="{Binding CopyDetailsCommand}"/>
         </ContextMenu>
