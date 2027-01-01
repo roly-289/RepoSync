@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "trunk": "master",
+  "branchPerFeature": true,
+  "featureBranchPattern": "^[a-z0-9][a-z0-9._/-]*$",
+  "follow": "latest-feature",
+  "protected": [
+    "master"
+  ]
+}

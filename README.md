@@ -201,3 +201,9 @@ secret `PACKAGES_TOKEN` (a classic token with `read:packages`) to restore the pr
 ## Versioning
 
 The version is `<Version>` in `RepoSync.csproj`. It is shown in the window title.
+
+## Workflow contract
+
+Right-click repos → **Create workflow contract** writes `reposync.workflow.json`, `WORKFLOW.md` and a pointer in `CLAUDE.md` into the repo's solution folder (existing files are never overwritten; commit them yourself). They say that the repo has one trunk, that every feature gets its own branch and pull request, and what Update should check out. With a contract, **Update ignores the Branch setting**: it checks out the newest remote branch that is not yet merged into the trunk (new work waiting for review), or the trunk when there is none, and it keeps the local trunk fast-forwarded without switching to it. Check and Details warn about commits made directly on the trunk and branch names that break the contract's pattern.
+
+A repo without a contract file still gets one: RepoSync builds it in memory (the trunk is read from the remote; Update stays on the current branch if the Branch setting says so), keeps it in `%APPDATA%\RepoSync\contracts.json`, and uses it exactly like a file. Details says so and offers **Create workflow contract** to write it into the repo. A file in the repo always wins over the kept copy.

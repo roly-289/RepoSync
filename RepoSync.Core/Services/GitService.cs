@@ -52,8 +52,12 @@ public static class GitService
         var latest = Run(dir, "for-each-ref --sort=-committerdate --count=3 --format=%(refname:short) refs/remotes/origin").output
             .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim())
             .FirstOrDefault(x => x != "origin" && x != "origin/HEAD");
-        if (latest != null && latest["origin/".Length..] != cur)
-            state += $" · newer branch: {latest["origin/".Length..]}";
+        var contract = WorkflowContract.Resolve(dir).Contract;
+        {
+            var target = contract.Target(dir);
+            if (target != cur) state += target == contract.Trunk ? $" · contract: back to {target}" : $" · new work on: {target}";
+            foreach (var issue in contract.Check(dir)) state += " · ⚠ " + issue;
+        }
         return state;
     }
 
@@ -105,6 +109,15 @@ public static class GitService
         var hasUpstream = Run(dir, "rev-parse --abbrev-ref @{u}").code == 0;
         var branch = o.Branch == UpdateBranch.Current && current != "HEAD" && hasUpstream ? current : latest[0];
         var note = o.Branch == UpdateBranch.Current && branch == current && latest[0] != current ? $" (newer branch: {latest[0]})" : "";
+        // A repo with a workflow contract says where Update ends up, whatever the setting.
+        var contract = WorkflowContract.Resolve(dir, o.Branch == UpdateBranch.Current).Contract;
+        {
+            branch = contract.Target(dir);
+            note = branch == contract.Trunk ? " (contract: trunk)" : $" (contract: newest unmerged branch, trunk is {contract.Trunk})";
+            if (!latest.Contains(branch)) return new($"The contract's branch '{branch}' is not on the remote");
+            // Keep the local trunk current too without switching to it (only a fast-forward, so it can never lose work).
+            if (branch != contract.Trunk && current != contract.Trunk) Run(dir, $"fetch origin {contract.Trunk}:{contract.Trunk}");
+        }
 
         // Local changes: stash them (including new files), leave the repo alone, or just try.
         var stashed = false;
