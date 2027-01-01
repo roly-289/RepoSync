@@ -240,10 +240,11 @@ public sealed class MainViewModel : ObservableObject
 
     /// <param name="settings">What to start from (default: the saved settings).</param>
     /// <param name="save">How settings are saved (default: to %APPDATA%\RepoSync\settings.json).</param>
-    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null, ActivityLog? log = null, DetailsCache? details = null)
+    public MainViewModel(IViewServices ui, string version, Settings? settings = null, Action<Settings>? save = null, ActivityLog? log = null, DetailsCache? details = null, ContractStore? contracts = null)
     {
         _log = log;
         _details = details;
+        WorkflowContract.Store = contracts;
         _ui = ui;
         _version = version;
         _title = $"Repo Sync v{version}";
@@ -704,14 +705,14 @@ public sealed class MainViewModel : ObservableObject
                 .Select(p => new ProjectRow(Path.GetRelativePath(dir, p.Path), p.Kind, p.Id, p.Version, p.PackVersion, p.Why, p.Path, r)).ToList();
             var wfNotes = await Task.Run(() =>
             {
-                var wf = WorkflowContract.Find(dir);
+                var (contract, origin) = WorkflowContract.Resolve(dir, UpdateBranchMode == "Current");
                 var list = new List<string>
                 {
-                    wf is { } w
-                        ? $"Workflow contract ({Path.GetRelativePath(dir, w.Folder)}): trunk {w.Contract.Trunk}, a branch per feature, Update follows {(w.Contract.Follow == "trunk" ? "the trunk" : "the newest unmerged branch")}."
-                        : "No workflow contract: right-click the repo, Create workflow contract.",
+                    origin == WorkflowContract.Origin.File
+                        ? $"Workflow contract in the repo: trunk {contract.Trunk}, a branch per feature, Update follows {(contract.Follow == "trunk" ? "the trunk" : contract.Follow == "current" ? "the current branch" : "the newest unmerged branch")}."
+                        : $"Workflow contract kept by RepoSync (the repo has no file): trunk {contract.Trunk}. Right-click the repo, Create workflow contract, to write it into the repo for everyone.",
                 };
-                if (wf is { } w2) list.AddRange(w2.Contract.Check(dir).Select(i => "⚠ " + i));
+                list.AddRange(contract.Check(dir).Select(i => "⚠ " + i));
                 return list;
             });
             notes.AddRange(wfNotes);

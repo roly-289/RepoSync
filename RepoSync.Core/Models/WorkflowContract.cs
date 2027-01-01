@@ -18,10 +18,32 @@ public sealed record WorkflowContract
     public bool BranchPerFeature { get; init; } = true;
     /// <summary>Feature branch names: lowercase words joined by - (slashes allowed for grouping).</summary>
     public string FeatureBranchPattern { get; init; } = "^[a-z0-9][a-z0-9._/-]*$";
-    /// <summary>What RepoSync's Update checks out: "latest-feature" (the newest branch not yet merged into the trunk, else the trunk) or "trunk".</summary>
+    /// <summary>What RepoSync's Update checks out: "current" (stay on the checked-out branch), "latest-feature" (the newest branch not yet merged into the trunk, else the trunk) or "trunk".</summary>
     public string Follow { get; init; } = "latest-feature";
     /// <summary>Branches nobody commits to or force-pushes (the trunk is always one).</summary>
     public List<string> Protected { get; init; } = [];
+
+    /// <summary>Where a repo's contract came from.</summary>
+    public enum Origin { File, Stored, Built }
+
+    /// <summary>RepoSync's own store (set by the app); null means contracts built for repos without a file are not remembered.</summary>
+    public static ContractStore? Store { get; set; }
+
+    /// <summary>
+    /// The contract to use for a repo: its file if it has one, else the one RepoSync has kept for it, else one built now (trunk from the
+    /// remote; Update stays on the current branch when <paramref name="stayOnCurrent"/>) and kept in the store.
+    /// </summary>
+    public static (WorkflowContract Contract, Origin Origin) Resolve(string repoDir, bool stayOnCurrent = false)
+    {
+        if (Find(repoDir) is { } file) return (file.Contract, Origin.File);
+        var name = Path.GetFileName(repoDir.TrimEnd('\\', '/'));
+        var follow = stayOnCurrent ? "current" : "latest-feature"; // for contracts RepoSync keeps, the Branch setting decides
+        if (Store?.Get(name) is { } stored) return (stored with { Follow = follow }, Origin.Stored);
+        var trunk = DetectTrunk(repoDir);
+        var built = new WorkflowContract { Trunk = trunk, Protected = [trunk], Follow = follow };
+        Store?.Put(name, built);
+        return (built, Origin.Built);
+    }
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -61,8 +83,7 @@ public sealed record WorkflowContract
     {
         var folder = Folders(repoDir)[0];
         var written = new List<string>();
-        var contract = new WorkflowContract { Trunk = DetectTrunk(repoDir) };
-        contract = contract with { Protected = [contract.Trunk] };
+        var contract = Resolve(repoDir).Contract; // what Update has been using, so the file says the same
         void Write(string name, string text)
         {
             var path = Path.Combine(folder, name);
@@ -115,6 +136,12 @@ public sealed record WorkflowContract
     /// <summary>The remote branch Update should end on: the newest unmerged feature branch when following features, else the trunk.</summary>
     public string Target(string repoDir)
     {
+        if (Follow == "current")
+        {
+            var cur = GitService.Run(repoDir, "rev-parse --abbrev-ref HEAD").output;
+            if (cur != "HEAD" && GitService.Run(repoDir, "rev-parse --abbrev-ref @{u}").code == 0) return cur;
+            return Trunk;
+        }
         if (Follow != "trunk")
         {
             var unmerged = GitService.Run(repoDir, $"for-each-ref --no-merged origin/{Trunk} --sort=-committerdate --format=%(refname:short) refs/remotes/origin").output
