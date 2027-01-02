@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
@@ -6,10 +6,8 @@
     <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BranchKit" Version="1.11.0" />
-    <PackageReference Include="UIKit.Controls" Version="2.5.0" />
-  </ItemGroup>
-  <ItemGroup>
+    <ProjectReference Include="..\..\BranchKit\src\BranchKit.Core\BranchKit.Core.csproj" />
+    <ProjectReference Include="..\..\UIKit\UIKit.Core\UIKit.Core.csproj" />
     <ProjectReference Include="..\NuGetCollector.Core\NuGetCollector.Core.csproj" /> <!-- Secrets (DPAPI) -->
   </ItemGroup>
 </Project>
