@@ -1,9 +1,15 @@
 <Solution>
-  <Project Path="RepoSync.Core/RepoSync.Core.csproj" />
   <Folder Name="/demos/">
     <Project Path="NuGetCollector.Demo/NuGetCollector.Demo.csproj" />
     <Project Path="RepoSync.Demo/RepoSync.Demo.csproj" />
   </Folder>
+  <Folder Name="/extra/">
+    <Project Path="../AppKit/AppKit/AppKit.csproj" />
+    <Project Path="../BranchKit/src/BranchKit.Core/BranchKit.Core.csproj" />
+    <Project Path="../BranchKit/src/BranchKit.Wpf/BranchKit.Wpf.csproj" />
+    <Project Path="../UIKit/UIKit.Core/UIKit.Core.csproj" />
+  </Folder>
   <Project Path="NuGetCollector.Core/NuGetCollector.Core.csproj" />
+  <Project Path="RepoSync.Core/RepoSync.Core.csproj" />
   <Project Path="RepoSync.Tests/RepoSync.Tests.csproj" />
 </Solution>
