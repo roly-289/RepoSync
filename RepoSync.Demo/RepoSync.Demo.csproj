@@ -16,6 +16,7 @@
     <!-- theming, grid styles and animations (UIKit repo; pack it into the NuGet feed first) -->
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\BranchKit\src\BranchKit.Wpf\BranchKit.Wpf.csproj" />
     <ProjectReference Include="..\NuGetCollector.Core\NuGetCollector.Core.csproj" />
     <ProjectReference Include="..\RepoSync.Core\RepoSync.Core.csproj" />
   </ItemGroup>
